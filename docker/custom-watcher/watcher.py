@@ -6,6 +6,7 @@ import re
 import sqlite3
 import time
 import traceback
+import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
 import pymysql
@@ -37,7 +38,10 @@ DB_SOCKET = os.environ.get('DB_SOCKET', '').strip() or None
 # AstDB contains both FreePBX configuration-adjacent state and arbitrary
 # application/runtime data.  Observe only named FreePBX families; never use a
 # broad `database show` scrape as evidence that *everything* changed.
-DEFAULT_ASTDB_FAMILIES = ('AMPUSER', 'DEVICE', 'CF', 'CFB', 'CFU', 'CFNA', 'DND', 'CW', 'FOLLOWME', 'BLKVM')
+DEFAULT_ASTDB_FAMILIES = (
+    'AMPUSER', 'DEVICE', 'CF', 'CFB', 'CFU', 'CFNA', 'DND', 'CW', 'FOLLOWME', 'BLKVM', 'QPENALTY', 'RINGGROUP',
+    'CONFERENCE', 'TC', 'PINSETS',
+)
 ASTDB_FAMILIES = tuple(
     family.strip() for family in os.environ.get('ASTDB_FAMILIES', ','.join(DEFAULT_ASTDB_FAMILIES)).split(',')
     if re.fullmatch(r'[A-Za-z0-9_]+', family.strip())
@@ -47,19 +51,21 @@ ASTDB_MAX_ROWS = int(os.environ.get('ASTDB_MAX_ROWS', '10000'))
 # policy.  A production PBX can contain multi-gigabyte CDR/CEL or add-on
 # tables, and the watcher must never read them just because they exist.
 DEFAULT_WATCH_TABLES = (
-    'announcement', 'callbacks', 'conferences', 'customappsreg', 'devices',
+    'announcement', 'callback', 'callbacks', 'conferences', 'customappsreg', 'devices',
     'did', 'endpoint_extensions', 'incoming', 'extension_routes', 'extensions',
     'fax_details', 'featurecodes', 'freepbx_settings', 'globals',
-    'iax', 'injected', 'ivr_details', 'ivr_entries', 'miscapps', 'miscdests', 'modules',
+    'iax', 'injected', 'ivr_details', 'ivr_entries', 'findmefollow', 'miscapps', 'miscdests', 'modules',
     # FreePBX 17 uses the singular `outbound_route_sequence` table. Retain
     # the historic plural entry for compatibility with older/restored PBXs,
     # and cover the separate pattern and route-to-trunk records as well.
-    'outbound_route_patterns', 'outbound_route_sequence',
+    'outbound_route_email', 'outbound_route_patterns', 'outbound_route_sequence',
     'outbound_route_sequences', 'outbound_route_trunks', 'outbound_routes',
-    'parkinglot', 'pbxmfa_auth_via_all', 'pbxmfa_auth_via_app', 'pjsip',
-    'queues_config', 'queues_details', 'queues_members', 'ringgroups', 'sip', 'sipsettings', 'kvstore_Sipsettings',
+    'parkinglot', 'pinsets', 'pbxmfa_auth_via_all', 'pbxmfa_auth_via_app', 'pjsip',
+    'queues_config', 'queues_details', 'queues_members', 'ringgroups', 'meetme', 'paging_config', 'paging_groups', 'sip', 'sipsettings', 'soundlang_customlangs', 'kvstore_Sipsettings',
+    'kvstore_FreePBX_modules_Customappsreg',
     'recordings',
-    'timeconditions', 'timegroups', 'timegroups_details',
+    'kvstore_FreePBX_modules_Calendar',
+    'timeconditions', 'timegroups', 'timegroups_details', 'timegroups_groups',
     'trunk_dialpatterns', 'trunks', 'userman_users', 'userman_users_settings', 'users', 'zap',
 )
 WATCH_TABLES = tuple(
@@ -87,9 +93,13 @@ SENSITIVE_FIELD_MARKERS = (
 SENSITIVE_SEMANTIC_MARKERS = SENSITIVE_FIELD_MARKERS + (
     'pass', 'register', 'md5_cred', 'certkey',
 )
+SENSITIVE_SEMANTIC_SUFFIX_MARKERS = (
+    'password', 'passwd', 'secret', 'token', 'credential', 'privatekey',
+    'apikey', 'authkey', 'certkey', 'md5cred', 'register',
+)
 SENSITIVE_EXACT_NAMES = {
     'ampmgrpass', 'astmgrpass', 'ampdbpass', 'sslpass', 'certkey',
-    'md5_cred', 'register',
+    'md5_cred', 'register', 'userpin', 'adminpin', 'secretcode',
 }
 SENSITIVE_VALUE_FIELDS = ('value', 'val', 'data')
 SENSITIVE_SEMANTIC_FIELDS = ('module', 'keyword', 'key', 'variable', 'setting', 'option', 'name')
@@ -126,6 +136,7 @@ NON_DIFF_COLUMNS = {'userman_users_settings': {'username'}}
 IDENTITY_CONTEXT_FIELDS = (
     'username', 'uid', 'module', 'key', 'modulename', 'extension', 'ext', 'id',
     'account', 'grpnum', 'device', 'user', 'name', 'displayname', 'description',
+    '__wc_name',
 )
 CONTENT_HASH_CACHE = {}
 READ_ONLY_COMMANDS = {
@@ -242,10 +253,20 @@ def change_counts(changes):
 def feedback_summary(observation):
     generated = sum(1 for name in observation['file_drift'] if name.startswith('generated/'))
     modules = sum(1 for name in observation['file_drift'] if name.startswith('module/'))
+    voicemail = observation.get('voicemail_drift', [])
+    voicemail_fields = sorted({
+        field for mailbox in voicemail for field in mailbox.get('fields', {})
+    })
     return {
         'schema': 1,
         'pending_reload': observation['need_reload'],
         'database': change_counts(observation['database_drift']),
+        'voicemail': {
+            'added': sum(1 for item in voicemail if item.get('change') == 'added'),
+            'removed': sum(1 for item in voicemail if item.get('change') == 'removed'),
+            'updated': sum(1 for item in voicemail if item.get('change') == 'updated'),
+            'updated_fields': voicemail_fields,
+        },
         'astdb': {
             kind: len(observation['astdb_drift'].get(kind, []))
             for kind in ('added', 'removed', 'updated')
@@ -313,6 +334,127 @@ def digest_files(cached_module_files=None):
             files[f'module/{module.name}'] = digest.hexdigest()
     return files
 
+def voicemail_snapshot(config_path=None):
+    """Parse mailbox records without ever treating the password as display data."""
+    path = Path(config_path) if config_path else ROOT / 'voicemail.conf'
+    if not path.is_file():
+        return {}
+    records = {}
+    context = None
+    for line in path.read_text(errors='replace').splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith(('#', ';')):
+            continue
+        section = re.fullmatch(r'\[([^]]+)\]', stripped)
+        if section:
+            candidate = section.group(1).strip()
+            context = candidate if re.fullmatch(r'[A-Za-z0-9_.@-]{1,80}', candidate) else None
+            continue
+        if context in (None, 'general', 'zonemessages', 'pbxaliases', 'device') or '=' not in stripped:
+            continue
+        mailbox, separator, raw = stripped.partition('=>')
+        if not separator:
+            mailbox, separator, raw = stripped.partition('=')
+        if not separator:
+            continue
+        mailbox = mailbox.strip()
+        if not re.fullmatch(r'[0-9]{1,32}(?:@[A-Za-z0-9_.-]{1,64})?', mailbox):
+            continue
+        parts = raw.split(',', 4)
+        if len(parts) < 4:
+            continue
+        def value(item):
+            item = item.strip()
+            if len(item) >= 2 and item[0] == item[-1] and item[0] in ('"', "'"):
+                return item[1:-1]
+            return item
+        options = {}
+        if len(parts) == 5:
+            for option in re.split(r'[|,]', parts[4]):
+                name, equals, option_value = option.partition('=')
+                name = name.strip().lower()
+                if name and re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', name):
+                    options[name] = value(option_value) if equals else ''
+        record_key = context + '/' + mailbox
+        records[record_key] = {
+            'context': context,
+            'mailbox': mailbox,
+            'password': value(parts[0]),
+            'name': value(parts[1]),
+            # FreePBX replaces commas with pipes while writing these two
+            # address fields and reverses that translation when it reads the
+            # mailbox back for the form.
+            'email': value(parts[2]).replace('|', ','),
+            'pager': value(parts[3]).replace('|', ','),
+            'options': options,
+        }
+    return records
+
+def protect_voicemail_snapshot(records):
+    protected = {}
+    for mailbox, record in records.items():
+        safe = dict(record)
+        safe['password'] = protect_value(record.get('password', ''))
+        safe_options = {}
+        for name, option_value in record.get('options', {}).items():
+            if any(marker in name.lower() for marker in SENSITIVE_SEMANTIC_MARKERS):
+                safe_options[name] = protect_value(option_value)
+            else:
+                safe_options[name] = option_value
+        safe['options'] = safe_options
+        protected[mailbox] = safe
+    return protected
+
+def voicemail_public_value(field, value):
+    if field == 'password' or (isinstance(value, str) and value.startswith(PROTECTED_VALUE_PREFIX)):
+        return 'protected value changed'
+    return value
+
+def voicemail_diff(before, after):
+    """Return mailbox-scoped semantic changes with protected fields collapsed."""
+    changes = []
+    for record_key in sorted(set(before) | set(after)):
+        old = before.get(record_key)
+        new = after.get(record_key)
+        identity = new if new is not None else old
+        mailbox = identity.get('mailbox', record_key)
+        context = identity.get('context', '')
+        if old is None:
+            fields = {name: {'before': None, 'after': voicemail_public_value(name, value)}
+                      for name, value in new.items()
+                      if name in ('name', 'email', 'pager')}
+            fields['password'] = {'before': None, 'after': 'protected value changed'}
+            for option, value in new.get('options', {}).items():
+                fields['options.' + option] = {'before': None, 'after': voicemail_public_value(option, value)}
+            changes.append({'mailbox': mailbox, 'context': context, 'change': 'added', 'fields': fields})
+            continue
+        if new is None:
+            fields = {name: {'before': voicemail_public_value(name, value), 'after': None}
+                      for name, value in old.items()
+                      if name in ('name', 'email', 'pager')}
+            fields['password'] = {'before': 'protected value changed', 'after': None}
+            for option, value in old.get('options', {}).items():
+                fields['options.' + option] = {'before': voicemail_public_value(option, value), 'after': None}
+            changes.append({'mailbox': mailbox, 'context': context, 'change': 'removed', 'fields': fields})
+            continue
+        fields = {}
+        for name in ('password', 'name', 'email', 'pager'):
+            if old.get(name) != new.get(name):
+                fields[name] = {
+                    'before': voicemail_public_value(name, old.get(name)),
+                    'after': voicemail_public_value(name, new.get(name)),
+                }
+        old_options, new_options = old.get('options', {}), new.get('options', {})
+        for name in sorted(set(old_options) | set(new_options)):
+            if old_options.get(name) != new_options.get(name):
+                fields['options.' + name] = {
+                    'before': voicemail_public_value(name, old_options.get(name)),
+                    'after': voicemail_public_value(name, new_options.get(name)),
+                }
+        if fields:
+            changes.append({'mailbox': mailbox, 'context': context, 'change': 'updated', 'fields': fields})
+    return changes
+
 def clean(value):
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
@@ -326,6 +468,8 @@ def primary_key(cursor, table):
     # FreePBX kvstore rows have an `id` column that is commonly blank.  Their
     # meaningful identity is the setting key; using the blank id would merge
     # unrelated SIP/PJSIP settings into one false update.
+    if table == 'kvstore_FreePBX_modules_Customappsreg':
+        return ['id', 'key']
     if table.startswith('kvstore_'):
         cursor.execute(f"SHOW COLUMNS FROM `{table}`")
         columns = {column(item, 'Field', 0) for item in cursor.fetchall()}
@@ -352,6 +496,21 @@ def row_key(row, fields):
         return '|'.join(str(row.get(field, '')) for field in fields)
     return json.dumps(row, sort_keys=True, separators=(',', ':'))
 
+def module_display_name(rawname):
+    """Return bounded local administrator-facing metadata from module.xml."""
+    rawname = str(rawname or '')
+    if not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}', rawname):
+        return ''
+    path = MODULE_ROOT / rawname / 'module.xml'
+    try:
+        if not path.is_file() or path.stat().st_size > 1024 * 1024:
+            return ''
+        root = ElementTree.fromstring(path.read_bytes())
+    except (OSError, ElementTree.ParseError):
+        return ''
+    name = str(root.findtext('name') or '').strip()
+    return name[:160] if name else ''
+
 def snapshot_rows(cursor, table):
     # `sip` is a normal FreePBX configuration table despite its historic
     # name.  Its rows identify an endpoint, option, and option value.  Capture
@@ -365,6 +524,14 @@ def snapshot_rows(cursor, table):
         )
     elif table == 'modules':
         cursor.execute("SELECT * FROM `modules` WHERE `modulename` <> 'pendingchanges'")
+    elif table == CALENDAR_TABLE:
+        # Calendar shares a KVStore table with serialized remote credentials,
+        # iCalendar event blobs, and caches. Read only local calendar metadata
+        # rows; never fetch the event/cache groups into the watcher process.
+        cursor.execute(
+            "SELECT * FROM `{}` WHERE `id`='calendars' AND `type`='json-arr' "
+            "AND `val` REGEXP '\"type\"[[:space:]]*:[[:space:]]*\"local\"'".format(table)
+        )
     else:
         cursor.execute(f"SELECT * FROM `{table}`")
     volatile = VOLATILE_COLUMNS.get(table, set())
@@ -378,9 +545,16 @@ def snapshot_rows(cursor, table):
             if table == 'userman_users_settings' and key == 'val' and isinstance(value, (bytes, bytearray)):
                 value = value.decode('utf-8', 'replace')
             row[key] = clean(value)
+        # Customappsreg's next-ID allocator is module bookkeeping, not a
+        # Custom Destination record. Its monotonic counter is intentionally
+        # excluded from drift; destination rows remain covered below.
+        if table == 'kvstore_FreePBX_modules_Customappsreg' and row.get('id') == 'noid' and row.get('key') == 'currentid':
+            continue
         for key in zero_columns:
             if row.get(key) in (None, 0, '0'):
                 row[key] = None
+        if table == 'modules':
+            row['__wc_name'] = module_display_name(row.get('modulename'))
         normalized.append(row)
     return normalized
 
@@ -388,7 +562,11 @@ def semantic_name_sensitive(value):
     """Recognize secret-like setting names without matching words such as secretary."""
     normalized = str(value or '').lower()
     compact = re.sub(r'[^a-z0-9]', '', normalized)
-    if compact in {re.sub(r'[^a-z0-9]', '', marker) for marker in SENSITIVE_EXACT_NAMES}:
+    exact = {re.sub(r'[^a-z0-9]', '', marker) for marker in SENSITIVE_EXACT_NAMES}
+    leaf = re.sub(r'[^a-z0-9]', '', normalized.rstrip('/').split('/')[-1])
+    if compact in exact or leaf in exact:
+        return True
+    if any(compact.endswith(marker) for marker in SENSITIVE_SEMANTIC_SUFFIX_MARKERS):
         return True
     return any(re.search(r'(^|[_.|/\s\-]){}($|[_.|/\s\-])'.format(re.escape(marker)), normalized)
                for marker in SENSITIVE_SEMANTIC_MARKERS)
@@ -477,9 +655,100 @@ def protect_value(value):
     digest = hmac.new(redaction_key(), encoded, hashlib.sha256).hexdigest()
     return '{}{}]'.format(PROTECTED_VALUE_PREFIX, digest)
 
-def protect_row(row):
+def protect_astdb_row(row):
+    """HMAC PIN Set IDs and PIN-bearing keys before private baseline storage."""
+    if str(row.get('key', '')).startswith('/PINSETS/'):
+        return {
+            field: protect_value(value) if field in ('key', 'value') else value
+            for field, value in row.items()
+        }
+    return protect_row(row, 'astdb')
+
+PAGING_PROTECTED_COLUMNS = {
+    'paging_config': frozenset(('page_group', 'announcement')),
+    'paging_groups': frozenset(('page_number', 'ext')),
+}
+PINSETS_PROTECTED_COLUMNS = {
+    'pinsets': frozenset(('pinsets_id', 'passwords')),
+}
+SOUNDLANG_PROTECTED_COLUMNS = {
+    # The custom language code is an identifier used in generated media paths;
+    # expose only the administrator-facing description in watcher evidence.
+    'soundlang_customlangs': frozenset(('id', 'language')),
+}
+OUTBOUND_ROUTE_EMAIL_PROTECTED_COLUMNS = frozenset((
+    'emailfrom', 'emailto', 'emailsubject', 'emailbody',
+))
+TRUNK_PROTECTED_COLUMNS = frozenset(('channelid', 'outcid'))
+CUSTOMAPPSREG_TABLE = 'kvstore_FreePBX_modules_Customappsreg'
+CALENDAR_TABLE = 'kvstore_FreePBX_modules_Calendar'
+
+
+def protect_calendar_row(row):
+    """HMAC the serialized calendar record and expose only safe Local metadata."""
+    protected = dict(row)
+    payload = None
+    if str(row.get('id', '')) == 'calendars' and row.get('type') == 'json-arr':
+        try:
+            decoded = json.loads(row.get('val') or '')
+            if isinstance(decoded, dict) and decoded.get('type') == 'local':
+                payload = decoded
+        except (TypeError, ValueError):
+            payload = None
+    for field in ('key', 'val'):
+        value = row.get(field)
+        protected[field] = protect_value(value) if value not in (None, '') else value
+    # `id=calendars` is a KVStore group name, not a calendar identifier.
+    # Unknown columns are protected by default rather than copied to baseline.
+    for field in row:
+        if field not in ('key', 'val', 'id', 'type'):
+            value = row.get(field)
+            protected[field] = protect_value(value) if value not in (None, '') else value
+    if payload is not None:
+        protected['__wc_name'] = str(payload.get('name') or '')
+        protected['__wc_description'] = str(payload.get('description') or '')
+        protected['__wc_type'] = 'Local'
+        protected['__wc_timezone'] = protect_value(payload.get('timezone')) if payload.get('timezone') not in (None, '') else None
+        extra = {key: value for key, value in payload.items()
+                 if key not in ('name', 'description', 'type', 'timezone')}
+        protected['__wc_other'] = protect_value(extra) if extra else None
+    return protected
+
+def protect_customappsreg_row(row):
+    """Keep only safe destination semantics; HMAC IDs, targets, and free text."""
+    protected = dict(row)
+    payload = None
+    if str(row.get('id', '')) == 'dests' and row.get('type') == 'json-arr':
+        try:
+            decoded = json.loads(row.get('val') or '')
+            payload = decoded if isinstance(decoded, dict) else None
+        except (TypeError, ValueError):
+            payload = None
+    protected['key'] = protect_value(row.get('key')) if row.get('key') not in (None, '') else row.get('key')
+    protected['id'] = protect_value(row.get('id')) if row.get('id') not in (None, '') else row.get('id')
+    protected['val'] = protect_value(row.get('val')) if row.get('val') not in (None, '') else row.get('val')
+    if payload is not None:
+        protected['__wc_description'] = str(payload.get('description') or '')
+        protected['__wc_return'] = 'Yes' if str(payload.get('destret', '')).lower() in ('1', 'true', 'yes') else 'No'
+        for field in ('target', 'dest', 'notes'):
+            value = payload.get(field)
+            protected['__wc_' + field] = protect_value(value) if value not in (None, '') else None
+    return protected
+
+def protect_row(row, table=None):
+    if table == CUSTOMAPPSREG_TABLE:
+        return protect_customappsreg_row(row)
+    if table == CALENDAR_TABLE:
+        return protect_calendar_row(row)
     return {
-        field: protect_value(value) if sensitive_field(field, row) else value
+        field: protect_value(value)
+        if sensitive_field(field, row)
+        or field in PAGING_PROTECTED_COLUMNS.get(table, ())
+        or field in PINSETS_PROTECTED_COLUMNS.get(table, ())
+        or field in SOUNDLANG_PROTECTED_COLUMNS.get(table, ())
+        or (table == 'outbound_route_email' and field in OUTBOUND_ROUTE_EMAIL_PROTECTED_COLUMNS)
+        or (table == 'trunks' and field in TRUNK_PROTECTED_COLUMNS)
+        else value
         for field, value in row.items()
     }
 
@@ -489,7 +758,7 @@ def protect_table_snapshot(snapshot):
         keys = table_data.get('keys', [])
         rows = {}
         for row in table_data.get('rows', {}).values():
-            safe_row = protect_row(row)
+            safe_row = protect_row(row, table)
             rows[row_key(safe_row, keys)] = safe_row
         protected[table] = {'keys': keys, 'rows': rows}
     return protected
@@ -500,10 +769,10 @@ def protect_state(state):
     protected['tables'] = protect_table_snapshot(state.get('tables', {}))
     astdb = state.get('astdb', {'keys': ['key'], 'rows': {}, 'limitations': []})
     protected_astdb = dict(astdb)
-    protected_astdb['rows'] = {
-        row_key(safe_row, astdb.get('keys', ['key'])): safe_row
-        for safe_row in (protect_row(row) for row in astdb.get('rows', {}).values())
-    }
+    protected_astdb['rows'] = {}
+    for row in astdb.get('rows', {}).values():
+        safe_row = protect_astdb_row(row)
+        protected_astdb['rows'][row_key(safe_row, astdb.get('keys', ['key']))] = safe_row
     protected['astdb'] = protected_astdb
     return protected
 
@@ -582,7 +851,14 @@ def database_snapshot():
                 if visibility != 'readable':
                     continue
             readable_tables.append(table)
-            cursor.execute(f"SELECT COUNT(*) AS row_count FROM `{table}`")
+            if table == CALENDAR_TABLE:
+                cursor.execute(
+                    "SELECT COUNT(*) AS row_count FROM `{}` WHERE `id`='calendars' "
+                    "AND `type`='json-arr' "
+                    "AND `val` REGEXP '\"type\"[[:space:]]*:[[:space:]]*\"local\"'".format(table)
+                )
+            else:
+                cursor.execute(f"SELECT COUNT(*) AS row_count FROM `{table}`")
             row_count = int(column(cursor.fetchone(), 'row_count', 0))
             row_limit = TABLE_ROW_LIMITS.get(table, MAX_TABLE_ROWS)
             if row_count > row_limit:
@@ -662,7 +938,12 @@ def astdb_snapshot():
             'keys': ['key'], 'rows': {},
             'limitations': [{'reason': 'astdb_row_limit', 'rows': len(rows) - 1, 'limit': ASTDB_MAX_ROWS}],
         }
-    values = {key: {'key': key, 'value': value} for key, value in rows}
+    values = {}
+    for key, value in rows:
+        row = {'key': key, 'value': value}
+        if key.startswith('/PINSETS/'):
+            row['family'] = 'PINSETS'
+        values[key] = row
     return {'keys': ['key'], 'rows': values, 'limitations': []}
 
 def redact(field, value, row=None):
@@ -670,8 +951,51 @@ def redact(field, value, row=None):
         return '[redacted]'
     return '[redacted]' if sensitive_field(field, row) else value
 
-def redact_row(row):
-    return {field: redact(field, value, row) for field, value in row.items()}
+CALLBACK_PROTECTED_COLUMNS = frozenset(('callback_id', 'callbacknum', 'callerid', 'destination', 'deptname'))
+ANNOUNCEMENT_PROTECTED_COLUMNS = frozenset(('announcement_id', 'recording_id', 'post_dest', 'repeat_msg'))
+def redact_table_value(table, field, value, row=None):
+    if table == CALENDAR_TABLE:
+        if field in ('key', 'val'):
+            return '[redacted]' if value not in (None, '') else value
+        if field == '__wc_name':
+            return str(value or '')
+        if field == '__wc_description':
+            return str(value or '')
+        if field == '__wc_type':
+            return value if value == 'Local' else '[redacted]'
+        if field.startswith('__wc_'):
+            return 'protected value changed' if value not in (None, '') else value
+    if table == CUSTOMAPPSREG_TABLE:
+        if field in ('key', 'id', 'val'):
+            return '[redacted]' if value not in (None, '') else value
+        if field == '__wc_description':
+            return str(value or '')
+        if field == '__wc_return':
+            return value if value in ('Yes', 'No') else '[redacted]'
+        if field.startswith('__wc_'):
+            return 'protected value changed' if value not in (None, '') else value
+    if table == 'callback' and field in CALLBACK_PROTECTED_COLUMNS:
+        # Preserve the absence of a protected value so the presentation can
+        # distinguish an empty field from a value that exists but is hidden.
+        return value if value in (None, '') else '[redacted]'
+    if table == 'announcement' and field in ANNOUNCEMENT_PROTECTED_COLUMNS:
+        # Announcement and media IDs plus the raw post-playback dial string
+        # identify PBX routing or media. Keep empty values distinguishable.
+        return value if value in (None, '') else '[redacted]'
+    if field in PAGING_PROTECTED_COLUMNS.get(table, ()):
+        return value if value in (None, '') else '[redacted]'
+    if field in PINSETS_PROTECTED_COLUMNS.get(table, ()):
+        return value if value in (None, '') else '[redacted]'
+    if field in SOUNDLANG_PROTECTED_COLUMNS.get(table, ()):
+        return value if value in (None, '') else '[redacted]'
+    if table == 'outbound_route_email' and field in OUTBOUND_ROUTE_EMAIL_PROTECTED_COLUMNS:
+        return value if value in (None, '') else '[redacted]'
+    if table == 'trunks' and field in TRUNK_PROTECTED_COLUMNS:
+        return value if value in (None, '') else '[redacted]'
+    return redact(field, value, row)
+
+def redact_row(row, table=None):
+    return {field: redact_table_value(table, field, value, row) for field, value in row.items()}
 
 def database_diff(before, after):
     diff = {}
@@ -680,21 +1004,27 @@ def database_diff(before, after):
         new_rows = after.get(table, {'rows': {}})['rows']
         # `status.json` is intentionally readable by the FreePBX web user;
         # never publish raw credentials from the private baseline there.
-        added = [redact_row(new_rows[key]) for key in new_rows.keys() - old_rows.keys()]
-        removed = [redact_row(old_rows[key]) for key in old_rows.keys() - new_rows.keys()]
+        added = [redact_row(new_rows[key], table) for key in new_rows.keys() - old_rows.keys()]
+        removed = [redact_row(old_rows[key], table) for key in old_rows.keys() - new_rows.keys()]
         updated = []
         for key in old_rows.keys() & new_rows.keys():
             ignored = NON_DIFF_COLUMNS.get(table, set())
-            changed = {field: {'before': redact(field, old_rows[key].get(field), old_rows[key]), 'after': redact(field, new_rows[key].get(field), new_rows[key])}
+            if table == CUSTOMAPPSREG_TABLE:
+                ignored = set(ignored).union({'val'})
+            if table == CALENDAR_TABLE:
+                ignored = set(ignored).union({'val'})
+            changed = {field: {'before': redact_table_value(table, field, old_rows[key].get(field), old_rows[key]), 'after': redact_table_value(table, field, new_rows[key].get(field), new_rows[key])}
                        for field in old_rows[key].keys() | new_rows[key].keys()
                        if field not in ignored and old_rows[key].get(field) != new_rows[key].get(field)}
             if changed:
                 identity = {
-                    field: redact(field, new_rows[key].get(field), new_rows[key])
+                    field: redact_table_value(table, field, new_rows[key].get(field), new_rows[key])
                     for field in IDENTITY_CONTEXT_FIELDS
                     if field in new_rows[key] and new_rows[key].get(field) not in (None, '')
                 }
-                public_key = '[redacted]' if PROTECTED_VALUE_PREFIX in key else key
+                if table == 'astdb' and new_rows[key].get('family') == 'PINSETS':
+                    identity['family'] = 'PINSETS'
+                public_key = '[redacted]' if table in ('callback', 'announcement') or PROTECTED_VALUE_PREFIX in key else key
                 entry = {'key': public_key, 'fields': changed}
                 if identity:
                     entry['identity'] = identity
@@ -724,8 +1054,12 @@ def astdb_diff(before, after):
     return database_diff({'astdb': before}, {'astdb': after}).get('astdb', {})
 
 def file_diff(before, after):
-    return {name: {'before': before.get(name), 'after': after.get(name)}
-            for name in sorted(set(before).union(after)) if before.get(name) != after.get(name)}
+    result = {}
+    for name in sorted(set(before).union(after)):
+        if before.get(name) == after.get(name):
+            continue
+        result[name] = {'before': before.get(name), 'after': after.get(name)}
+    return result
 
 def comparable_tables(baseline, current, scope_changed, pending_reload,
         newly_readable=None, unreadable=None, removed_from_configuration=None,
@@ -772,6 +1106,43 @@ def clean_scope_refresh_allowed(previous_scope, current_scope,
     if previous_without_readable != current_without_readable:
         return True
     return previous_readable.issubset(current_readable)
+
+
+def previous_scope_state_matches(baseline, current):
+    """Prove that a clean scope upgrade preserves every prior evidence stream.
+
+    A watcher payload upgrade changes the scope fingerprint by definition. On
+    restart that must not make an otherwise unchanged, clean PBX permanently
+    uncertain. Tables and generated/module file digests always predate the new
+    semantic source, while optional AstDB or voicemail streams are compared
+    only when the prior baseline already declared the same representation.
+    """
+    baseline_tables = baseline.get('tables', {})
+    current_tables = current.get('tables', {})
+    old_module_metadata = baseline.get('scope', {}).get('module_metadata_scope')
+    new_module_metadata = current.get('scope', {}).get('module_metadata_scope')
+    if not old_module_metadata and new_module_metadata == 'display_name_v1':
+        current_tables = dict(current_tables)
+        modules = current_tables.get('modules')
+        if modules:
+            modules = dict(modules)
+            modules['rows'] = {
+                key: {field: value for field, value in row.items() if field != '__wc_name'}
+                for key, row in modules.get('rows', {}).items()
+            }
+            current_tables['modules'] = modules
+    if baseline_tables != current_tables:
+        return False
+    if baseline.get('files', {}) != current.get('files', {}):
+        return False
+    if 'astdb' in baseline and baseline.get('astdb') != current.get('astdb'):
+        return False
+    old_parser = baseline.get('scope', {}).get('voicemail_semantic_parser')
+    new_parser = current.get('scope', {}).get('voicemail_semantic_parser')
+    if old_parser and old_parser == new_parser:
+        if baseline.get('voicemail', {}) != current.get('voicemail', {}):
+            return False
+    return True
 
 def comparable_astdb(baseline, current_state, scope_changed, pending_reload):
     """Compare private baseline fingerprints with the protected current state."""
@@ -907,6 +1278,8 @@ def observe_forever():
             'astdb_families': list(ASTDB_FAMILIES),
             'astdb_max_rows': ASTDB_MAX_ROWS,
             'module_file_mode': 'release_markers_v1',
+            'module_metadata_scope': 'display_name_v1',
+            'calendar_metadata_scope': 'local_calendar_metadata_only_v1',
         }
         scan_modules = (
             cached_module_files is None or last_module_scan is None or
@@ -921,7 +1294,15 @@ def observe_forever():
             }
             last_module_scan = time.monotonic()
             last_module_scan_wall = time.time()
-        state = protect_state({'scope': scope, 'tables': database['tables'], 'astdb': astdb, 'files': files})
+        voicemail_raw = voicemail_snapshot()
+        scope['voicemail_semantic_parser'] = 2
+        state = protect_state({
+            'scope': scope,
+            'tables': database['tables'],
+            'astdb': astdb,
+            'files': files,
+            'voicemail': protect_voicemail_snapshot(voicemail_raw),
+        })
         existing = json.loads(BASELINE.read_text()) if BASELINE.exists() else None
         if existing:
             baseline_timestamp = BASELINE.stat().st_mtime
@@ -945,9 +1326,13 @@ def observe_forever():
         elif existing and existing.get('scope') != scope and not database['need_reload'] \
                 and clean_scope_refresh_allowed(
                     existing.get('scope', {}), scope, existing.get('tables', {}).keys()):
-            if baseline_provenance.get('state') == 'trusted':
+            if baseline_provenance.get('state') == 'trusted' \
+                    or previous_scope_state_matches(existing, state):
                 save_baseline(state)
-                baseline_provenance = {'state': 'trusted', 'reason': 'clean_scope_upgrade'}
+                baseline_provenance = {
+                    'state': 'trusted',
+                    'reason': 'clean_scope_upgrade_with_prior_state_preserved',
+                }
         refresh_reason = observed_apply_reason(
             previous_reload,
             database['need_reload'],
@@ -994,9 +1379,16 @@ def observe_forever():
             astdb_deferred = False
             astdb_drift = {}
         file_drift = file_diff(baseline['files'], state['files']) if baseline else {}
+        voicemail_ready = bool(baseline and baseline.get('scope', {}).get('voicemail_semantic_parser') == 2)
+        voicemail_drift = voicemail_diff(
+            baseline.get('voicemail', {}) if voicemail_ready else {},
+            state.get('voicemail', {}) if voicemail_ready else {},
+        ) if baseline else []
         limitations = list(database['limitations'])
         limitations.extend(table_visibility_limitations(ambiguous_tables, baseline_readable))
         limitations.extend(astdb['limitations'])
+        if baseline and not voicemail_ready:
+            limitations.append({'reason': 'voicemail_semantics_deferred_until_trusted_refresh'})
         if deferred_coverage:
             limitations.append({
                 'reason': 'scope_expanded_while_pending'
@@ -1023,6 +1415,7 @@ def observe_forever():
             'database_drift': database_drift,
             'astdb_drift': astdb_drift,
             'file_drift': file_drift,
+            'voicemail_drift': voicemail_drift,
             'coverage_limitations': limitations,
             'coverage': {
                 'database_tables_configured': list(WATCH_TABLES),
@@ -1032,6 +1425,7 @@ def observe_forever():
                 'database_exclusions': ['modules.modulename=pendingchanges'],
                 'astdb_families': list(ASTDB_FAMILIES),
                 'generated_files': str(ROOT / '*.conf'),
+                'structured_generated_sources': ['voicemail.conf mailbox records'],
                 'module_release_markers': 'module.xml and module.sig for all modules except pendingchanges',
                 'request_attribution': 'authenticated FreePBX web write metadata; inferred correlation only',
             },

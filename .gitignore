@@ -12,3 +12,5 @@ dist/what-changed-signing-*.tar.gz
 dist/signed-release/
 dist/signed-release-*/
 dist/validation-*.log
+/dist/release-gates/
+/docker/coverage-discovery-state/

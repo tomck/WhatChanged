@@ -217,6 +217,8 @@
             Additional watcher coverage is deferred until the lost table visibility is explained or restored: <?= $presenter->escape(implode(', ', isset($limitation['tables']) ? $limitation['tables'] : array())) ?>.
           <?php elseif ((isset($limitation['reason']) ? $limitation['reason'] : '') === 'astdb_scope_expanded_while_pending'): ?>
             Immediate Asterisk-state coverage begins after the current pending reload is resolved: <?= $presenter->escape(implode(', ', isset($limitation['families']) ? $limitation['families'] : array())) ?>.
+          <?php elseif ((isset($limitation['reason']) ? $limitation['reason'] : '') === 'voicemail_semantics_deferred_until_trusted_refresh'): ?>
+            Readable voicemail-mailbox coverage will begin after the watcher observes a trusted baseline refresh. The changed voicemail configuration file remains listed as opaque evidence until then.
           <?php elseif ((isset($limitation['reason']) ? $limitation['reason'] : '') === 'astdb_row_limit'): ?>
             AstDB coverage was not read because <?= (int) (isset($limitation['rows']) ? $limitation['rows'] : 0) ?> rows exceeds the <?= (int) (isset($limitation['limit']) ? $limitation['limit'] : 0) ?>-row cap.
           <?php elseif ((isset($limitation['reason']) ? $limitation['reason'] : '') === 'astdb_unavailable'): ?>
@@ -236,11 +238,11 @@
         </div>
       <?php endforeach; ?>
     <?php endif; ?>
-    <?php if ($coverageComplete && $baselineTrusted && empty($status['database']) && empty($astdbChanges) && empty($status['generated_files']) && empty($status['module_files'])): ?>
+    <?php if ($coverageComplete && $baselineTrusted && empty($status['database']) && empty($astdbChanges) && empty($voicemailChanges) && empty($status['generated_files']) && empty($status['module_files'])): ?>
       <p class="text-muted">No attributable configuration or watched-file drift is currently present.</p>
-    <?php elseif ($dataCurrent && $baselineTrusted && $coverageRegressed && empty($status['database']) && empty($astdbChanges) && empty($status['generated_files']) && empty($status['module_files'])): ?>
+    <?php elseif ($dataCurrent && $baselineTrusted && $coverageRegressed && empty($status['database']) && empty($astdbChanges) && empty($voicemailChanges) && empty($status['generated_files']) && empty($status['module_files'])): ?>
       <p class="text-muted">No drift appears within the sources that remain readable, but lost coverage prevents an all-clear.</p>
-    <?php elseif ((!$dataCurrent || !$baselineTrusted) && empty($status['database']) && empty($astdbChanges) && empty($status['generated_files']) && empty($status['module_files'])): ?>
+    <?php elseif ((!$dataCurrent || !$baselineTrusted) && empty($status['database']) && empty($astdbChanges) && empty($voicemailChanges) && empty($status['generated_files']) && empty($status['module_files'])): ?>
       <p class="text-muted">No drift appears in the available evidence, but watcher health and baseline continuity must both be verified before this can be treated as an authoritative result.</p>
     <?php endif; ?>
     <?php if (!empty($extensionChanges)): ?>
@@ -251,6 +253,83 @@
             <?php $change = $presenter->extension($kind, $item); require __DIR__.'/partials/change.php'; ?>
           <?php endforeach; ?>
         <?php endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($recordingChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Call-recording policies</h3>
+        <p class="pendingchanges-file">These are configured policies only; they do not prove that a call was placed or recorded.</p>
+        <?php foreach ($recordingChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($announcementChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Announcements</h3>
+        <p class="pendingchanges-file">These are configured announcement settings only; no recording was played and no call or destination behavior was tested.</p>
+        <?php foreach ($announcementChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($followMeChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Follow Me</h3>
+        <p class="pendingchanges-file">These are configured Follow Me settings only; no call or ringing behavior was tested.</p>
+        <?php foreach ($followMeChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($miscDestinationChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Misc Destinations</h3>
+        <p class="pendingchanges-file">These are configured Misc Destination records and dial targets; no call was placed.</p>
+        <?php foreach ($miscDestinationChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($miscApplicationChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Misc Applications</h3>
+        <p class="pendingchanges-file">These are configured feature-code routes; no call was placed and no route runtime was tested.</p>
+        <?php foreach ($miscApplicationChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($conferenceChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Conferences</h3>
+        <p class="pendingchanges-file">These are configured conference settings only; no conference was joined and no calls or participant data were inspected.</p>
+        <?php foreach ($conferenceChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($callbackChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Callbacks</h3>
+        <p class="pendingchanges-file">These are configured callback settings only; no callback was invoked and no call or runtime callback behavior was tested.</p>
+        <?php foreach ($callbackChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($pinSetChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>PIN Sets</h3>
+        <p class="pendingchanges-file">PIN Set descriptions and Add PIN to CDR are shown when changed; PIN values and identifiers remain protected. No calls or CDR/CEL records were generated or inspected.</p>
+        <?php foreach ($pinSetChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($customLanguageChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Custom languages</h3>
+        <p class="pendingchanges-file">Only custom-language metadata is shown. Language codes remain protected; global language settings, sound packages, and media were not changed or inspected.</p>
+        <?php foreach ($customLanguageChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($customDestinationChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Custom Destinations</h3>
+        <p class="pendingchanges-file">Descriptions and the Return setting are shown when safe. Dialplan targets, record identifiers, notes, and subsequent destinations remain protected. No call or runtime dialplan was tested.</p>
+        <?php foreach ($customDestinationChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
+      </section>
+    <?php endif; ?>
+    <?php if (!empty($calendarChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Local Calendars</h3>
+        <p class="pendingchanges-file">Only local calendar metadata is observed. Event contents, remote calendars, credentials, and URLs are not read or presented.</p>
+        <?php foreach ($calendarChanges as $change): require __DIR__.'/partials/change.php'; endforeach; ?>
       </section>
     <?php endif; ?>
     <?php foreach ($otherDatabaseChanges as $table => $changes): ?>
@@ -264,6 +343,33 @@
         <?php endforeach; ?>
       </section>
     <?php endforeach; ?>
+    <?php if (!empty($voicemailChanges)): ?>
+      <section class="pendingchanges-card">
+        <h3>Voicemail mailboxes</h3>
+        <p class="pendingchanges-file">Mailbox settings are read from generated/voicemail.conf. FreePBX may make them effective immediately; they are not necessarily waiting for Apply Config.</p>
+        <?php foreach ($voicemailChanges as $item): ?>
+          <div class="pendingchanges-change">
+            <span class="pendingchanges-symbol"><?= $item['change'] === 'added' ? '+' : ($item['change'] === 'removed' ? '−' : '~') ?></span>
+            <strong>Mailbox <?= $presenter->escape($item['mailbox']) ?><?= !empty($item['context']) ? ' in ' . $presenter->escape($item['context']) : '' ?></strong>
+            <span class="pendingchanges-kind"><?= $presenter->escape($item['change']) ?></span>
+            <div class="pendingchanges-fields">
+              <table class="table table-condensed pendingchanges-diff">
+                <thead><tr><th>Setting</th><th>Before</th><th>After</th></tr></thead>
+                <tbody>
+                <?php foreach ($item['fields'] as $field => $values): ?>
+                  <tr>
+                    <th><?= $presenter->escape($presenter->voicemailFieldLabel($field)) ?></th>
+                    <td class="pendingchanges-before"><?= $presenter->escape($presenter->displayValue($values['before'])) ?></td>
+                    <td class="pendingchanges-after"><?= $presenter->escape($presenter->displayValue($values['after'])) ?></td>
+                  </tr>
+                <?php endforeach; ?>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </section>
+    <?php endif; ?>
     <?php if (!empty($astdbChanges['added']) || !empty($astdbChanges['removed']) || !empty($astdbChanges['updated'])): ?>
       <section class="pendingchanges-card">
         <h3>Immediate Asterisk state (AstDB)</h3>

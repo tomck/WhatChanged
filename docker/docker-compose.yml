@@ -65,13 +65,13 @@ services:
       # Immediate FreePBX state is scoped to these named AstDB families; this
       # deliberately excludes arbitrary application and runtime keys.
       ASTDB_PATH: /var/lib/asterisk/astdb.sqlite3
-      ASTDB_FAMILIES: "AMPUSER,DEVICE,CF,CFB,CFU,CFNA,DND,CW,FOLLOWME,BLKVM"
+      ASTDB_FAMILIES: "AMPUSER,DEVICE,CF,CFB,CFU,CFNA,DND,CW,FOLLOWME,BLKVM,QPENALTY,RINGGROUP,CONFERENCE,TC,PINSETS"
       ASTDB_MAX_ROWS: "10000"
       # Safety boundary: only named configuration tables are eligible and no
       # table above this size is read into a baseline.
       # The final entry is a disposable smoke-only fixture, not a production
       # table name.
-      WATCH_TABLES: "announcement,callbacks,conferences,customappsreg,devices,did,endpoint_extensions,incoming,extension_routes,extensions,fax_details,featurecodes,freepbx_settings,globals,iax,injected,ivr_details,ivr_entries,miscapps,miscdests,modules,outbound_route_patterns,outbound_route_sequence,outbound_route_sequences,outbound_route_trunks,outbound_routes,parkinglot,pbxmfa_auth_via_all,pbxmfa_auth_via_app,pjsip,queues_config,queues_details,queues_members,recordings,ringgroups,sip,sipsettings,kvstore_Sipsettings,timeconditions,timegroups,timegroups_details,trunk_dialpatterns,trunks,userman_users,userman_users_settings,users,zap,pc_smoke_fixture,pc_redaction_fixture,pc_recovery_fixture"
+      WATCH_TABLES: "announcement,callback,callbacks,conferences,customappsreg,devices,did,endpoint_extensions,incoming,extension_routes,extensions,fax_details,featurecodes,freepbx_settings,globals,iax,injected,ivr_details,ivr_entries,findmefollow,meetme,miscapps,miscdests,modules,outbound_route_email,outbound_route_patterns,outbound_route_sequence,outbound_route_sequences,outbound_route_trunks,outbound_routes,paging_config,paging_groups,pinsets,parkinglot,pbxmfa_auth_via_all,pbxmfa_auth_via_app,pjsip,queues_config,queues_details,queues_members,recordings,ringgroups,sip,sipsettings,soundlang_customlangs,kvstore_Sipsettings,kvstore_FreePBX_modules_Calendar,kvstore_FreePBX_modules_Customappsreg,timeconditions,timegroups,timegroups_details,timegroups_groups,trunk_dialpatterns,trunks,userman_users,userman_users_settings,users,zap,pc_smoke_fixture,pc_redaction_fixture,pc_recovery_fixture"
       MAX_TABLE_ROWS: "5000"
       # `sip` is endpoint configuration, not call history.  Preserve its
       # readable settings in the private baseline; public output redacts

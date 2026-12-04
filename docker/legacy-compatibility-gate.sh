@@ -56,6 +56,14 @@ for specification in '14 5.6' '15 5.6' '16 7.4' '17 8.2'; do
     -v "$root_dir/docker/test-framework-fallback.php:/tmp/test-framework-fallback.php:ro" \
     -v "$root_dir/docker/test-release-checker.php:/tmp/test-release-checker.php:ro" \
     -v "$root_dir/docker/test-table-parity.php:/tmp/test-table-parity.php:ro" \
+    -v "$root_dir/docker/test-conference-presentation.php:/tmp/test-conference-presentation.php:ro" \
+    -v "$root_dir/docker/test-callback-presentation.php:/tmp/test-callback-presentation.php:ro" \
+    -v "$root_dir/docker/test-announcement-presentation.php:/tmp/test-announcement-presentation.php:ro" \
+    -v "$root_dir/docker/test-paging-presentation.php:/tmp/test-paging-presentation.php:ro" \
+    -v "$root_dir/docker/test-pinsets-presentation.php:/tmp/test-pinsets-presentation.php:ro" \
+    -v "$root_dir/docker/test-soundlang-presentation.php:/tmp/test-soundlang-presentation.php:ro" \
+    -v "$root_dir/docker/test-customdest-presentation.php:/tmp/test-customdest-presentation.php:ro" \
+    -v "$root_dir/docker/test-calendar-presentation.php:/tmp/test-calendar-presentation.php:ro" \
     "php:$php_version-cli" sh -eu -c '
       work=$(mktemp -d)
       tar -xzf /tmp/pendingchanges.tgz -C "$work"
@@ -64,11 +72,20 @@ for specification in '14 5.6' '15 5.6' '16 7.4' '17 8.2'; do
       php /tmp/legacy-page-smoke.php "$work/pendingchanges"
       php /tmp/legacy-page-smoke.php "$work/pendingchanges" degraded
       php /tmp/legacy-page-smoke.php "$work/pendingchanges" regressed
+      php /tmp/legacy-page-smoke.php "$work/pendingchanges" voicemail
       php /tmp/watcher-health-smoke.php "$work/pendingchanges"
       php /tmp/test-watcher-payload.php "$work/pendingchanges"
       php /tmp/test-framework-fallback.php "$work/pendingchanges"
       php /tmp/test-release-checker.php "$work/pendingchanges"
       php /tmp/test-table-parity.php "$work/pendingchanges" "$work/pendingchanges/watcher/watcher.py"
+      php /tmp/test-conference-presentation.php "$work/pendingchanges"
+      php /tmp/test-callback-presentation.php "$work/pendingchanges"
+      php /tmp/test-announcement-presentation.php "$work/pendingchanges"
+      php /tmp/test-paging-presentation.php "$work/pendingchanges"
+      php /tmp/test-pinsets-presentation.php "$work/pendingchanges"
+      php /tmp/test-soundlang-presentation.php "$work/pendingchanges"
+      php /tmp/test-customdest-presentation.php "$work/pendingchanges"
+      php /tmp/test-calendar-presentation.php "$work/pendingchanges"
     '
   echo "FreePBX $target candidate passed PHP $php_version syntax and metadata checks"
 done

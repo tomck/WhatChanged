@@ -1,0 +1,57 @@
+#!/bin/sh
+# Ensure the official Calendar module is available through FreePBX Module Admin.
+set -eu
+
+ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
+export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
+compose() { docker compose -f "$COMPOSE_FILE" "$@"; }
+
+listing=$(compose exec -T pbx sh -c '/var/lib/asterisk/bin/fwconsole ma list')
+row=$(printf '%s\n' "$listing" | grep -E '\|[[:space:]]*calendar[[:space:]]*\|' || true)
+changed=0
+case "$row" in
+  *Enabled*) echo 'Official Calendar module is already enabled.'; exit 0 ;;
+  *'Not Installed'*|'')
+    compose exec -T pbx sh -c "su -s /bin/sh asterisk -c '/var/lib/asterisk/bin/fwconsole ma downloadinstall calendar'" >/dev/null
+    changed=1
+    ;;
+  *)
+    if [ -n "$row" ]; then
+      compose exec -T pbx sh -c "su -s /bin/sh asterisk -c '/var/lib/asterisk/bin/fwconsole ma enable calendar'" >/dev/null
+      changed=1
+    else
+      echo 'FreePBX Module Admin did not report the official calendar module.' >&2
+      exit 1
+    fi
+    ;;
+esac
+
+if [ "$changed" -eq 1 ]; then
+  before=$(compose exec -T custom-watcher python -c \
+    'import json;print(json.load(open("/var/lib/pendingchanges-watcher/status.json"))["observed_at"])')
+  compose exec -T custom-watcher python - "$before" <<'PY'
+import json,sys,time
+path='/var/lib/pendingchanges-watcher/status.json'; minimum=float(sys.argv[1])
+for _ in range(180):
+ s=json.load(open(path))
+ if s.get('observed_at',0)>minimum: sys.exit(0)
+ time.sleep(1)
+raise SystemExit('Watcher did not complete a post-install observation of the Calendar module.')
+PY
+  "$ROOT_DIR/docker/apply-freepbx.sh" >/dev/null
+  compose exec -T custom-watcher python - <<'PY'
+import json,sys,time
+path='/var/lib/pendingchanges-watcher/status.json'; before=json.load(open(path)).get('observed_at',0); previous=before; count=0
+for _ in range(240):
+ s=json.load(open(path)); d=s.get('database_drift',{})
+ dirty=any(any(v.get(k) for k in ('added','removed','updated')) for v in d.values())
+ dirty=dirty or any((s.get('astdb_drift') or {}).get(k) for k in ('added','removed','updated'))
+ dirty=dirty or bool(s.get('file_drift')) or bool(s.get('voicemail_drift'))
+ if s.get('observed_at',0)>previous and time.time()-s.get('observed_at',0)<120 and s.get('baseline_provenance',{}).get('state')=='trusted' and not s.get('need_reload') and not dirty:
+  previous=s['observed_at']; count+=1
+  if count==2: print('Calendar module setup returned to two newer trusted-clean observations.'); sys.exit(0)
+ time.sleep(1)
+raise SystemExit('Calendar module setup did not return to two newer trusted-clean observations.')
+PY
+fi

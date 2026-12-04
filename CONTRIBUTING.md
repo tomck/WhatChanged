@@ -34,6 +34,21 @@ watcher, and synthetic fixtures. Never point its mounts or environment values
 at a production PBX. Ordinary restarts preserve the lab volumes; use the
 documented reset only when a genuinely fresh environment is required.
 
+Before preparing a release candidate, run every required gate with one
+fail-closed command:
+
+```sh
+./docker/release-candidate-gate.sh
+```
+
+It runs the Apache FreePBX 17, nginx/PHP-FPM FreePBX 17, legacy PHP, and
+digest-pinned FreePBX 16/15/14 real-image gates in a fixed order. Each run
+leaves per-leg logs, source and artifact SHA-256 identities, and a durable
+summary beneath ignored `dist/release-gates/`. Use `--list` to inspect the
+plan or `--check-plan` to verify that none of the required legs is missing.
+Passing this unsigned-candidate command does not replace validation of the
+exact returned signed archive through Module Admin.
+
 Run the complete FreePBX 17 release gate with:
 
 ```sh

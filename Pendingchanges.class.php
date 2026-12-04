@@ -15,6 +15,7 @@ class Pendingchanges extends \FreePBX_Helpers implements \FreePBX\BMO
 
     const WATCH_TABLES = array(
         'announcement',
+        'callback',
         'callbacks',
         'conferences',
         'customappsreg',
@@ -30,6 +31,7 @@ class Pendingchanges extends \FreePBX_Helpers implements \FreePBX\BMO
         'injected',
         'ivr_details',
         'ivr_entries',
+        'meetme',
         'miscapps',
         'miscdests',
         'modules',

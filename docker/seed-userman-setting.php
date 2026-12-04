@@ -1,6 +1,6 @@
 <?php
-// Create/update/remove a disposable User Management UCP assignment entirely
-// inside the Docker lab. Never install or invoke this helper on a real PBX.
+// Prepare, identify, or remove one disposable User Management fixture inside
+// the Docker lab. Form coverage changes are submitted by userman-form-fixture.py.
 if (!is_file('/.dockerenv')) {
     fwrite(STDERR, "Refusing to run outside Docker.\n");
     exit(2);
@@ -8,10 +8,23 @@ if (!is_file('/.dockerenv')) {
 
 require '/etc/freepbx.conf';
 
-$action = getenv('FREEPBX_USERMAN_ACTION') ?: 'assign';
+$action = getenv('FREEPBX_USERMAN_ACTION') ?: 'create';
 $username = 'whatchanged_alpha_fixture';
+$fixtureDescription = 'WhatChanged disposable User Management fixture';
 $userman = FreePBX::Userman();
 $user = $userman->getUserByUsername($username);
+
+if (!empty($user['id']) && ($user['description'] ?? '') !== $fixtureDescription) {
+    throw new RuntimeException('Refusing to change a User Management account not owned by this fixture.');
+}
+
+if ($action === 'id') {
+    if (empty($user['id'])) {
+        throw new RuntimeException('Disposable User Management fixture does not exist.');
+    }
+    echo (int) $user['id'];
+    exit(0);
+}
 
 if ($action === 'cleanup') {
     if (!empty($user['id'])) {
@@ -28,7 +41,7 @@ if ($action === 'create') {
             $username,
             bin2hex(random_bytes(24)),
             'none',
-            'WhatChanged disposable User Management fixture'
+            $fixtureDescription
         );
         if (empty($result['status']) || empty($result['id'])) {
             throw new RuntimeException('Could not create disposable User Management fixture.');
@@ -39,23 +52,4 @@ if ($action === 'create') {
     exit(0);
 }
 
-if (empty($user['id'])) {
-    throw new RuntimeException('Disposable User Management fixture does not exist.');
-}
-
-if ($action === 'profile' || $action === 'profile-update') {
-    $profile = $action === 'profile-update'
-        ? array('timezone' => 'UTC', 'email' => 'updated@example.invalid')
-        : array('timezone' => 'America/Chicago', 'email' => 'alpha@example.invalid');
-    if (!$userman->updateUserExtraData((int) $user['id'], $profile)) {
-        throw new RuntimeException('Could not update disposable User Management profile fields.');
-    }
-    needreload();
-    echo 'Staged disposable User Management profile action: '.$action.".\n";
-    exit(0);
-}
-
-$assignments = $action === 'update' ? ['7999', '7998'] : ['7999'];
-$userman->setModuleSettingByID((int) $user['id'], 'ucp|Settings', 'assigned', $assignments);
-needreload();
-echo 'Staged disposable UCP assignment action: '.$action.".\n";
+throw new RuntimeException('Unsupported User Management fixture action.');

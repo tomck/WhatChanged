@@ -22,13 +22,23 @@ class PendingChangesService
      * full coverage.
      */
     const FRAMEWORK_FALLBACK_UNCOVERED_TABLES = array(
+        'findmefollow',
+        'kvstore_FreePBX_modules_Customappsreg',
+        'kvstore_FreePBX_modules_Calendar',
         'incoming',
         'freepbx_settings',
+        'outbound_route_email',
         'outbound_route_patterns',
         'outbound_route_sequence',
         'outbound_route_trunks',
         'sipsettings',
         'kvstore_Sipsettings',
+        'kvstore_FreePBX_modules_Customappsreg',
+        'paging_config',
+        'paging_groups',
+        'pinsets',
+        'soundlang_customlangs',
+        'timegroups_groups',
     );
 
     private $database;
@@ -281,6 +291,9 @@ class PendingChangesService
             'database' => $watcher['database_drift'],
             'astdb' => isset($watcher['astdb_drift']) ? $watcher['astdb_drift'] : array(),
             'files' => $files,
+            'voicemail' => isset($watcher['voicemail_drift']) && is_array($watcher['voicemail_drift'])
+                ? $watcher['voicemail_drift']
+                : array(),
             'generated_files' => $this->differ->fileScope($files, 'generated/'),
             'module_files' => $this->differ->fileScope($files, 'module/'),
             'coverage_limitations' => $coverageLimitations,
@@ -315,6 +328,7 @@ class PendingChangesService
                 'database' => array(),
                 'astdb' => array(),
                 'files' => array(),
+                'voicemail' => array(),
                 'generated_files' => array(),
                 'module_files' => array(),
                 'coverage_limitations' => array(),
@@ -361,6 +375,7 @@ class PendingChangesService
             'pending' => $pending,
             'database' => $database,
             'files' => $files,
+            'voicemail' => array(),
             'message' => $message,
             'generated_files' => $this->differ->fileScope($files, 'generated/'),
             'module_files' => $this->differ->fileScope($files, 'module/'),

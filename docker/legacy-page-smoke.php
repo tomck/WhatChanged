@@ -14,6 +14,49 @@ namespace {
 
         public function status()
         {
+            if (isset($GLOBALS['argv'][2]) && $GLOBALS['argv'][2] === 'voicemail') {
+                return [
+                    'pending' => true,
+                    'baseline' => true,
+                    'watcher' => true,
+                    'baseline_provenance' => ['state' => 'trusted'],
+                    'message' => 'Configuration drift detected since the applied baseline.',
+                    'captured_at' => 1700000000,
+                    'watcher_observed_at' => 1700000030,
+                    'database' => [],
+                    'astdb' => [],
+                    'files' => ['generated/voicemail.conf' => ['before' => 'old', 'after' => 'new']],
+                    'generated_files' => ['generated/voicemail.conf' => ['before' => 'old', 'after' => 'new']],
+                    'module_files' => [],
+                    'voicemail' => [[
+                        'mailbox' => '79021',
+                        'context' => 'default',
+                        'change' => 'updated',
+                        'fields' => [
+                            'email' => ['before' => 'before@example.invalid', 'after' => 'after@example.invalid'],
+                            'password' => ['before' => 'protected value changed', 'after' => 'protected value changed'],
+                            'options.attach' => ['before' => 'no', 'after' => 'yes'],
+                            'options.imap_password' => ['before' => 'protected value changed', 'after' => 'protected value changed'],
+                        ],
+                    ]],
+                    'coverage_limitations' => [],
+                    'coverage' => [],
+                    'attribution' => [],
+                    'watcher_health' => [
+                        'state' => 'healthy', 'label' => 'Healthy', 'severity' => 'success',
+                        'detail' => 'A completed watcher observation is current.', 'sensor_loaded' => true,
+                        'observation_age_seconds' => 5,
+                        'payload' => [
+                            'state' => 'current', 'label' => 'Current', 'severity' => 'success',
+                            'detail' => 'The installed watcher matches the bundled payload.',
+                            'current' => true, 'embedded_version' => '0.1.14',
+                            'installed_version' => '0.1.14', 'update_command' => null,
+                        ],
+                    ],
+                    'data_current' => true,
+                    'coverage_mode' => 'watcher',
+                ];
+            }
             if (isset($GLOBALS['argv'][2]) && $GLOBALS['argv'][2] === 'regressed') {
                 return [
                     'pending' => false,
@@ -229,7 +272,7 @@ namespace {
     }
 
     if ($argc < 2 || $argc > 3) {
-        fwrite(STDERR, "usage: legacy-page-smoke.php extracted-module-directory [degraded|regressed]\n");
+        fwrite(STDERR, "usage: legacy-page-smoke.php extracted-module-directory [degraded|regressed|voicemail]\n");
         exit(2);
     }
 
@@ -251,7 +294,9 @@ namespace {
         throw new \RuntimeException('Fixture module version could not be read');
     }
     $moduleVersion = trim($versionMatch[1]);
-    if (isset($argv[2]) && $argv[2] === 'degraded') {
+    if (isset($argv[2]) && $argv[2] === 'voicemail') {
+        $expectedText = ['Pending Changes Tripwire', 'Voicemail mailboxes', 'Mailbox 79021 in default', 'Destination email', 'before@example.invalid', 'after@example.invalid', 'Voicemail password', 'IMAP password', 'protected value changed', 'may make them effective immediately', 'generated/voicemail.conf'];
+    } elseif (isset($argv[2]) && $argv[2] === 'degraded') {
         $expectedText = ['Pending Changes Tripwire', 'Watcher health', 'Not Installed', 'cannot be declared clear', 'install-watcher', 'No drift appears in the available evidence'];
     } elseif (isset($argv[2]) && $argv[2] === 'regressed') {
         $expectedText = ['Pending Changes Tripwire', 'Watcher database coverage regressed', 'Reduced or last-known coverage', 'Previously available configuration coverage has been lost', 'endpoint_extensions', 'lost coverage prevents an all-clear'];
@@ -265,6 +310,9 @@ namespace {
     }
     if (strpos($html, 'self_service_noise') !== false) {
         throw new \RuntimeException('Module-owned preference request was presented as PBX-change attribution');
+    }
+    if (isset($argv[2]) && $argv[2] === 'voicemail' && preg_match('/\b(?:password|pin|token)\s*[:=]\s*[^<]+/i', $html)) {
+        throw new \RuntimeException('Voicemail page exposed a protected value');
     }
     if (isset($argv[2]) && $argv[2] === 'degraded' && strpos($html, 'No attributable configuration or watched-file drift is currently present.') !== false) {
         throw new \RuntimeException('Degraded watcher page claimed a current clean state');

@@ -50,7 +50,14 @@ parser = Form(); parser.feed(opener.open(url).read().decode("utf-8", "replace"))
 if not parser.fields: raise SystemExit("extension edit form was not available")
 mode = os.environ.get("FREEPBX_EXTENSION_UPDATE_MODE", "name")
 parser.fields.update({"display": "extensions", "action": "edit", "extdisplay": "7001", "extension": "7001"})
-if mode == "recording":
+if mode == "normalize":
+    # Submit the real edit form without deliberately changing a field. A newly
+    # created lab extension does not yet contain every default that FreePBX's
+    # edit handler persists on its first submission. Lifecycle smokes use this
+    # mode to establish that handler-owned canonical state before testing one
+    # narrowly targeted edit.
+    pass
+elif mode == "recording":
     target = os.environ.get("FREEPBX_RECORDING_TARGET", "")
     if target not in {"always", "never", "dontcare"}:
         raise SystemExit("FREEPBX_RECORDING_TARGET must be always, never, or dontcare")
@@ -72,7 +79,9 @@ if "There was an error" in response:
 alerts = re.findall(r"javascript:alert\('([^']+)'\)", response)
 if alerts:
     raise SystemExit("extension edit validation failed: " + "; ".join(alerts[:3]))
-if mode == "recording":
+if mode == "normalize":
+    print("Normalized disposable extension 7001 through the real edit handler")
+elif mode == "recording":
     print("Staged disposable extension 7001 external-call recording update")
 else:
     print("Staged disposable extension 7001 name update")

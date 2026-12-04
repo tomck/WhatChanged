@@ -142,7 +142,7 @@ Treat a clean report as “no drift detected in the named coverage,” never as
 proof that no PBX state changed. The watcher reads only its explicit database
 table allowlist, generated Asterisk files, module release markers, and these
 explicit AstDB families: `AMPUSER`, `DEVICE`, `CF`, `CFB`, `CFU`, `CFNA`,
-`DND`, `CW`, `FOLLOWME`, and `BLKVM`. Other AstDB data, arbitrary custom
+`DND`, `CW`, `FOLLOWME`, `BLKVM`, and `QPENALTY`. Other AstDB data, arbitrary custom
 modules, and runtime state are out of scope unless deliberately added and
 smoke-tested.
 

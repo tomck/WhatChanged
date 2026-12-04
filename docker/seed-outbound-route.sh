@@ -4,6 +4,7 @@
 set -eu
 
 ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 ENV_FILE=${FREEPBX_LAB_ENV_FILE:-"$ROOT_DIR/.env.lab"}
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 ACTION=${FREEPBX_ROUTE_ACTION:-seed}
@@ -38,6 +39,10 @@ refresh_routes() {
     "$BASE_URL/admin/config.php?display=routing"
 }
 
+compose() {
+  docker compose -f "$COMPOSE_FILE" "$@"
+}
+
 # The route grid is server-rendered. Extract only ids from rows containing our
 # exact fixture names, avoiding any database write or private API dependency.
 fixture_ids() {
@@ -65,18 +70,50 @@ route_sequence() {
     head -1
 }
 
-delete_fixture_routes() {
+prove_fixture_route() {
+  route_id=$1
+  expected_name=$2
+  expected_pattern=$3
+  case "$route_id" in ''|*[!0-9]*) echo 'Refusing non-numeric outbound-route fixture id.' >&2; return 1 ;; esac
+  result=$(compose exec -T database mariadb -uasterisk -plocal-freepbx asterisk -N -e "
+SELECT IF(
+  (SELECT COUNT(*) FROM outbound_routes WHERE route_id=$route_id AND name='$expected_name')=1
+  AND (SELECT COUNT(*) FROM outbound_route_patterns WHERE route_id=$route_id)=1
+  AND (SELECT COUNT(*) FROM outbound_route_patterns WHERE route_id=$route_id
+       AND match_pattern_prefix='' AND match_pattern_pass='$expected_pattern'
+       AND match_cid='' AND prepend_digits='')=1
+  AND (SELECT COUNT(*) FROM outbound_route_sequence WHERE route_id=$route_id)=1
+  AND (SELECT COUNT(*) FROM outbound_route_trunks WHERE route_id=$route_id)=0
+  AND (SELECT COUNT(*) FROM outbound_route_email WHERE route_id=$route_id)=1,
+  'owned', 'collision'
+);" | tail -1)
+  if [ "$result" != owned ]; then
+    echo "Refusing outbound-route action: route $route_id does not exactly match the owned fixture." >&2
+    return 1
+  fi
+}
+
+delete_fixture_route() {
   refresh_routes
   ids=$(fixture_ids)
   [ -z "$ids" ] && return 0
-  for route_id in $ids; do
-    curl -fsS -L -b "$COOKIE_JAR" \
-      --referer "$BASE_URL/admin/config.php?display=routing" \
-      --data-urlencode 'display=routing' \
-      --data-urlencode 'action=delroute' \
-      --data-urlencode "id=$route_id" \
-      -o /dev/null "$BASE_URL/admin/config.php"
-  done
+  [ "$(printf '%s\n' "$ids" | sed '/^$/d' | wc -l | tr -d ' ')" = 1 ] || {
+    echo 'Refusing cleanup: more than one outbound route uses the fixture names.' >&2; return 1;
+  }
+  route_id=$ids
+  route_name=$(compose exec -T database mariadb -uasterisk -plocal-freepbx asterisk -N -e \
+    "SELECT name FROM outbound_routes WHERE route_id=$route_id;" | tail -1)
+  case "$route_name" in
+    "$BASE_NAME") prove_fixture_route "$route_id" "$BASE_NAME" 'X.' ;;
+    "$UPDATED_NAME") prove_fixture_route "$route_id" "$UPDATED_NAME" '9X.' ;;
+    *) echo 'Refusing cleanup: the route name is not owned by this fixture.' >&2; return 1 ;;
+  esac
+  curl -fsS -L -b "$COOKIE_JAR" \
+    --referer "$BASE_URL/admin/config.php?display=routing" \
+    --data-urlencode 'display=routing' \
+    --data-urlencode 'action=delroute' \
+    --data-urlencode "id=$route_id" \
+    -o /dev/null "$BASE_URL/admin/config.php"
 }
 
 post_route() {
@@ -122,17 +159,22 @@ post_route() {
 
 case "$ACTION" in
   cleanup)
-    delete_fixture_routes
+    delete_fixture_route
     echo 'Removed disposable outbound-route fixture'
     ;;
   seed)
-    delete_fixture_routes
+    refresh_routes
+    ids=$(fixture_ids)
+    [ -z "$ids" ] || {
+      echo 'Refusing creation: an outbound route already uses a fixture name.' >&2; exit 1;
+    }
     post_route addroute '' "$BASE_NAME" 'X.'
     refresh_routes
     ids=$(fixture_ids)
     [ "$(printf '%s\n' "$ids" | sed '/^$/d' | wc -l | tr -d ' ')" = 1 ] || {
       echo "Outbound-route fixture creation was not uniquely observable" >&2; exit 1;
     }
+    prove_fixture_route "$ids" "$BASE_NAME" 'X.'
     echo "Staged disposable outbound-route fixture $ids"
     ;;
   update)
@@ -141,7 +183,14 @@ case "$ACTION" in
     [ "$(printf '%s\n' "$ids" | sed '/^$/d' | wc -l | tr -d ' ')" = 1 ] || {
       echo "Expected exactly one outbound-route fixture" >&2; exit 1;
     }
+    prove_fixture_route "$ids" "$BASE_NAME" 'X.'
     post_route editroute "$ids" "$UPDATED_NAME" '9X.'
+    refresh_routes
+    updated_ids=$(fixture_ids)
+    [ "$updated_ids" = "$ids" ] || {
+      echo 'Outbound-route fixture identity changed unexpectedly during update.' >&2; exit 1;
+    }
+    prove_fixture_route "$ids" "$UPDATED_NAME" '9X.'
     echo "Staged disposable outbound-route $ids name and dial-pattern update"
     ;;
 esac

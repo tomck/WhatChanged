@@ -1,6 +1,6 @@
-# Shared module release 17.0.2.9
+# Shared module release 17.0.3.0
 
-The default archive, pendingchanges-17.0.2.9.tgz, declares FreePBX 14.0,
+The default archive, pendingchanges-17.0.3.0.tgz, declares FreePBX 14.0,
 15.0, 16.0 and 17.0 support and requires PHP 5.6 or newer.
 The module version is a release identifier, not the minimum FreePBX version.
 
@@ -13,7 +13,7 @@ the FreePBX version. It also reads FreePBX's configured `AMPWEBROOT` so
 module-file monitoring follows nonstandard web roots. Standalone Debian and
 portable packages remain available but are optional.
 
-Validation: the exact unsigned 17.0.2.9 candidate passed full Apache and
+Validation: the exact unsigned 17.0.3.0 candidate passed full Apache and
 nginx/PHP-FPM FreePBX 17 gates, PHP compatibility checks, and FreePBX 14, 15,
 and 16 real-image lifecycles. These covered Module Admin installation, watcher
 health, staged drift, Apply Config, and a clean baseline. Both embedded
@@ -28,7 +28,7 @@ module content and watcher packages match the exact candidates built from this
 checkout. The exact signed archive installed through FreePBX Module Admin in
 the disposable Docker lab. No production PBX was changed by this validation.
 
-Version 17.0.2.9 also records watcher payload version 0.1.13 in every embedded,
+Version 17.0.3.0 also records watcher payload version 0.1.14 in every embedded,
 Debian, and portable package. The UI and CLI compare that marker with the
 module's bundled payload and provide the exact update command when they differ.
 The interactive installer offers, but never silently performs, the appropriate

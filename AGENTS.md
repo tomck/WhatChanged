@@ -143,6 +143,9 @@ These rules apply to the entire repository.
   PBX.
 - Preserve lab volumes during ordinary restarts. Clean up only fixtures owned
   by the test unless the user explicitly authorizes a full reset.
+- Before a release, run the complete deterministic gate and retain its ignored
+  manifest: `./docker/release-candidate-gate.sh`. Its fixed plan must include
+  all four individual gates below; do not rely on an agent remembering them.
 - Before a release, run the complete FreePBX 17 gate:
   `./docker/lab-gate.sh`.
 - Run `./docker/nginx-lab-gate.sh` to execute the same FreePBX 17 gate through

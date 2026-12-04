@@ -1,0 +1,6 @@
+#!/bin/sh
+# Diagnostic snapshots and configuration-changing cases are restricted to the
+# repository's explicitly named disposable Docker FreePBX lab.
+set -eu
+root_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+exec python3 "$root_dir/docker/custom-watcher/coverage_discovery.py" "$@"

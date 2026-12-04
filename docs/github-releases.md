@@ -8,7 +8,7 @@ archives are GitHub Release assets and are not committed as source files.
 
 | Tag | FreePBX target | Primary asset | Watcher asset |
 | --- | --- | --- | --- |
-| `pendingchanges-17.0.2.9` | 14–17 | `pendingchanges-17.0.2.9.tgz` with embedded watcher | Optional Debian and portable 0.1.13 packages |
+| `pendingchanges-17.0.3.0` | 14–17 | `pendingchanges-17.0.3.0.tgz` with embedded watcher | Optional Debian and portable 0.1.14 packages |
 
 One module tag identifies the source commit. Version 17.0.2.8 and later are
 normal public releases and explicitly update GitHub's Latest pointer. Passing
@@ -17,18 +17,24 @@ third-party FreePBX module or state store is covered.
 
 ## 1. Build the unsigned signing bundle
 
-Run the compatibility gates first. Commit the reviewed release source, then
-assemble the exact files that will be transferred to the isolated signing host.
-Hold the annotated release tag until the signed set returns and verifies:
+Run the complete unsigned-candidate gate first. Commit the reviewed release
+source, then assemble the exact files that will be transferred to the isolated
+signing host. Hold the annotated release tag until the signed set returns and
+verifies:
 
 ```sh
-./docker/legacy-compatibility-gate.sh
-./docker/legacy-real-image-gate.sh
+./docker/release-candidate-gate.sh
 ./scripts/package-watcher.sh
 ./scripts/package-release-signing-bundle.sh
 ```
 
-The final command creates `dist/what-changed-signing-17.0.2.9.tar.gz`. It contains
+The gate runs Apache and nginx FreePBX 17 plus the legacy PHP and real-image
+checks, and records logs, source identity, final unsigned artifact checksums,
+and pass/fail state under `dist/release-gates/`. A missing leg, failed child
+gate, missing final artifact, or interrupted run cannot produce a passing
+summary.
+
+The final command creates `dist/what-changed-signing-17.0.3.0.tar.gz`. It contains
 the single shared module, both watcher formats, the interactive signing
 program, and release instructions. It never contains a private key.
 
@@ -38,8 +44,8 @@ Copy the signing bundle to the FreePBX signing host, extract it as the normal
 administrator, and run:
 
 ```sh
-tar -xzf what-changed-signing-17.0.2.9.tar.gz
-cd what-changed-signing-17.0.2.9
+tar -xzf what-changed-signing-17.0.3.0.tar.gz
+cd what-changed-signing-17.0.3.0
 export WHAT_CHANGED_SIGNING_SUBKEY='<full signing-subkey fingerprint>'
 ./sign.sh
 ```
@@ -76,8 +82,8 @@ current commit, a missing signature, or an existing GitHub release. After the
 signed set has been reviewed:
 
 ```sh
-git tag -a pendingchanges-17.0.2.9 -m 'Pending Changes Tripwire 17.0.2.9'
-./scripts/publish-github-releases.sh dist/signed-release-17.0.2.9
+git tag -a pendingchanges-17.0.3.0 -m 'Pending Changes Tripwire 17.0.3.0'
+./scripts/publish-github-releases.sh dist/signed-release-17.0.3.0
 ```
 
 It verifies the active GitHub identity, pushes `main` and the module tag,

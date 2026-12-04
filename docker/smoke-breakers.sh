@@ -14,10 +14,17 @@ wait_status() {
   attempts=0
   while [ "$attempts" -lt 45 ]; do
     actual=$($docker_cmd exec -T custom-watcher python -c "
-import json
+import json,time
 s=json.load(open('/var/lib/pendingchanges-watcher/status.json'))
-state = 'clean' if not s['need_reload'] and not s['database_drift'] and not s['file_drift'] else 'pending'
-print('$expected' == state and s['observed_at'] > int('$after_observed'))")
+database_drift=any(any(group.get(kind) for kind in ('added','removed','updated')) for group in s.get('database_drift',{}).values())
+astdb=s.get('astdb_drift') or {}
+astdb_drift=any(astdb.get(kind) for kind in ('added','removed','updated'))
+has_drift=bool(database_drift or astdb_drift or s.get('file_drift') or s.get('voicemail_drift'))
+fresh=time.time()-float(s.get('observed_at',0)) < 120
+trusted=s.get('baseline_provenance',{}).get('state') == 'trusted'
+clean=not s.get('need_reload') and not has_drift
+pending=bool(s.get('need_reload')) and has_drift
+print(fresh and trusted and s.get('observed_at',0) > int('$after_observed') and (clean if '$expected' == 'clean' else pending))")
     [ "$actual" = True ] && return 0
     attempts=$((attempts + 1))
     sleep 1
@@ -57,6 +64,21 @@ print('watcher evidence:', updates)
 "
 }
 
+assert_only_source() {
+  expected=$1
+  $docker_cmd exec -T custom-watcher python -c "
+import json
+s=json.load(open('/var/lib/pendingchanges-watcher/status.json'))
+assert set(s.get('database_drift',{})) == {'$expected'}, s.get('database_drift',{})
+assert not s.get('astdb_drift') and not s.get('file_drift') and not s.get('voicemail_drift'), s
+"
+}
+
+assert_readable_page_evidence() {
+  stage=$1
+  $docker_cmd exec -T pbx php /srv/pendingchanges/docker/assert-breaker-status.php "$stage"
+}
+
 # Normalize a baseline before calculating reversible target values.
 apply_config
 
@@ -76,12 +98,14 @@ before=$(observed_at)
 "$root_dir/docker/seed-sip-breaker.sh" "$staged_sip"
 wait_status pending "$before"
 assert_keys kvstore_Sipsettings
+assert_only_source kvstore_Sipsettings
 $docker_cmd exec -T custom-watcher python -c '
 import json
 s=json.load(open("/var/lib/pendingchanges-watcher/status.json"))
 keys={item["key"] for item in s["database_drift"]["kvstore_Sipsettings"]["updated"]}
 assert keys == {"allow.reload", "pjsip_allow_reload"}, keys
 '
+assert_readable_page_evidence sip
 apply_config
 before=$(observed_at)
 "$root_dir/docker/seed-sip-breaker.sh" "$original_sip"
@@ -94,6 +118,7 @@ before=$(observed_at)
 "$root_dir/docker/seed-advanced-breaker.sh" "$staged_ring"
 wait_status pending "$before"
 assert_keys freepbx_settings
+assert_only_source freepbx_settings
 $docker_cmd exec -T custom-watcher python -c "
 import json
 s=json.load(open('/var/lib/pendingchanges-watcher/status.json'))
@@ -103,6 +128,7 @@ assert len(ring) == 1, u
 change=ring[0]['fields']['value']
 assert change == {'before': '$original_ring', 'after': '$staged_ring'}, change
 "
+assert_readable_page_evidence advanced
 apply_config
 before=$(observed_at)
 "$root_dir/docker/seed-advanced-breaker.sh" "$original_ring"
