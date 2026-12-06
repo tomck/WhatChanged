@@ -7,12 +7,18 @@ root_dir=$(cd "$(dirname "$0")/.." && pwd)
 output_root=${WHAT_CHANGED_GATE_OUTPUT_ROOT:-$root_dir/dist/release-gates}
 
 gate_names=(
+  php-psr12-style
+  python-readability
+  shell-readability
   apache-freepbx-17
   nginx-freepbx-17
   legacy-php-compatibility
   freepbx-16-15-14-real-images
 )
 gate_scripts=(
+  docker/php-style-gate.sh
+  docker/python-style-gate.sh
+  docker/shell-style-gate.sh
   docker/lab-gate.sh
   docker/nginx-lab-gate.sh
   docker/legacy-compatibility-gate.sh
@@ -40,8 +46,8 @@ list_plan() {
 
 check_plan() {
   local expected_names expected_scripts index script
-  expected_names='apache-freepbx-17 nginx-freepbx-17 legacy-php-compatibility freepbx-16-15-14-real-images'
-  expected_scripts='docker/lab-gate.sh docker/nginx-lab-gate.sh docker/legacy-compatibility-gate.sh docker/legacy-real-image-gate.sh'
+  expected_names='php-psr12-style python-readability shell-readability apache-freepbx-17 nginx-freepbx-17 legacy-php-compatibility freepbx-16-15-14-real-images'
+  expected_scripts='docker/php-style-gate.sh docker/python-style-gate.sh docker/shell-style-gate.sh docker/lab-gate.sh docker/nginx-lab-gate.sh docker/legacy-compatibility-gate.sh docker/legacy-real-image-gate.sh'
 
   if [[ "${gate_names[*]}" != "$expected_names" || "${gate_scripts[*]}" != "$expected_scripts" ]]; then
     echo 'The release-candidate gate plan is incomplete or out of order.' >&2

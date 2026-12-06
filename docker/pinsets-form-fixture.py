@@ -5,7 +5,6 @@ import importlib.util
 import os
 import re
 import secrets
-import json
 import subprocess
 import urllib.parse
 import urllib.request
@@ -260,7 +259,6 @@ def verify_page(stage):
     if 'id="loginform"' in body:
         raise RuntimeError('FreePBX authentication expired before PIN Sets page verification.')
     body = re.sub(r'<(script|style)\b[^>]*>.*?</\1\s*>', ' ', body, flags=re.I | re.S)
-    visible = ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', body)).split())
     heading = re.search(r'<h3\b[^>]*>\s*PIN Sets\s*</h3>', body, flags=re.I)
     if heading is None:
         raise RuntimeError('Readable PIN Sets semantic evidence is missing.')
@@ -313,24 +311,20 @@ def owned_state():
 def main():
     require_lab()
     action = os.environ.get('FREEPBX_PINSETS_ACTION', '')
-    if action == 'ensure-absent':
-        assert_absent()
-    elif action == 'inventory':
-        inventory()
-    elif action == 'create':
-        create()
-    elif action == 'update':
-        update()
-    elif action == 'remove':
-        remove()
-    elif action == 'verify-page':
-        verify_page(os.environ.get('FREEPBX_PINSETS_STAGE', ''))
-    elif action == 'verify-applied-state':
-        verify_applied_state(os.environ.get('FREEPBX_PINSETS_EXPECTED', ''))
-    elif action == 'owned-state':
-        owned_state()
-    else:
+    handlers = {
+        'ensure-absent': assert_absent,
+        'inventory': inventory,
+        'create': create,
+        'update': update,
+        'remove': remove,
+        'verify-page': lambda: verify_page(os.environ.get('FREEPBX_PINSETS_STAGE', '')),
+        'verify-applied-state': lambda: verify_applied_state(os.environ.get('FREEPBX_PINSETS_EXPECTED', '')),
+        'owned-state': owned_state,
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Set a recognized PIN Sets fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

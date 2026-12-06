@@ -7,6 +7,7 @@ subkey=${WHAT_CHANGED_SIGNING_SUBKEY:-}
 bundle_dir=$(cd "$(dirname "$0")" && pwd)
 unsigned_dir="$bundle_dir/unsigned"
 output_dir="$bundle_dir/signed"
+# shellcheck source=deploy/release-versions.sh
 source "$bundle_dir/release-versions.sh"
 
 if [[ ! -t 0 || ! -t 1 ]]; then
@@ -26,7 +27,8 @@ if [[ ! -x /usr/src/devtools/sign.php ]]; then
   exit 1
 fi
 
-export GPG_TTY="$(tty)"
+GPG_TTY=$(tty)
+export GPG_TTY
 sudo gpg --list-secret-keys "$subkey" >/dev/null
 primary=$(sudo gpg --batch --with-colons --list-keys "$subkey" |
   awk -F: '$1 == "fpr" && !seen { print $10; seen = 1 }')
@@ -40,6 +42,8 @@ work=$(mktemp -d /tmp/what-changed-release.XXXXXX)
 trap 'rm -f "$preflight"; rm -rf "$work"' EXIT HUP INT TERM
 
 echo 'Unlocking the signing subkey...'
+# The unprivileged caller owns the temporary output file; only GPG needs root keyring access.
+# shellcheck disable=SC2024
 printf 'WhatChanged release signing preflight\n' |
   sudo env GPG_TTY="$GPG_TTY" gpg --local-user "${subkey}!" --armor --clearsign > "$preflight"
 sudo gpg --verify "$preflight" >/dev/null
@@ -64,12 +68,16 @@ sudo env GPG_TTY="$GPG_TTY" /usr/src/devtools/sign.php \
 test -s "$module_stage/pendingchanges/module.sig"
 sudo gpg --verify "$module_stage/pendingchanges/module.sig" >/dev/null
 manifest="$work/module-signature-manifest.txt"
+# The unprivileged caller owns the staging directory; only GPG needs root keyring access.
+# shellcheck disable=SC2024
 sudo gpg --batch --decrypt "$module_stage/pendingchanges/module.sig" > "$manifest"
 "$bundle_dir/check-module-signature-manifest.sh" "$manifest"
 tar -C "$module_stage" -czf "$work/signed/$name" pendingchanges
 
 cp "$unsigned_dir/what-changed-watcher-portable_$watcher_version.tar.gz" "$work/signed/"
 cp "$unsigned_dir/what-changed-watcher_${watcher_version}_all.deb" "$work/signed/"
+# The unprivileged caller owns the release staging directory; only GPG needs root keyring access.
+# shellcheck disable=SC2024
 sudo gpg --armor --export "$primary" > "$work/signed/WHAT_CHANGED_SIGNING_KEY.asc"
 cp "$bundle_dir/RELEASE-README.md" "$work/signed/README.md"
 

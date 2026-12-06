@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-root_dir=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+root_dir=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 checker="$root_dir/scripts/check-module-signature-manifest.sh"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM

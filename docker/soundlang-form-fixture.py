@@ -278,22 +278,19 @@ def owned_state():
 def main():
     require_lab()
     action = os.environ.get('FREEPBX_SOUNDLANG_ACTION', '')
-    if action == 'ensure-absent':
-        assert_absent()
-    elif action == 'inventory':
-        inventory()
-    elif action == 'create':
-        create()
-    elif action == 'update':
-        update()
-    elif action == 'remove':
-        remove()
-    elif action == 'verify-page':
-        verify_page(os.environ.get('FREEPBX_SOUNDLANG_STAGE', ''))
-    elif action == 'owned-state':
-        owned_state()
-    else:
+    handlers = {
+        'ensure-absent': assert_absent,
+        'inventory': inventory,
+        'create': create,
+        'update': update,
+        'remove': remove,
+        'verify-page': lambda: verify_page(os.environ.get('FREEPBX_SOUNDLANG_STAGE', '')),
+        'owned-state': owned_state,
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Set a recognized Sound Languages fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

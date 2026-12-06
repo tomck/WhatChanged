@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Safely stage one SIP Settings boolean in the disposable local lab."""
-import copy
 import html.parser
 import http.cookiejar
 import json
@@ -12,7 +11,6 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'docker' / 'docker-compose.yml'

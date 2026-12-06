@@ -304,24 +304,20 @@ print('feedback-private')
 def main():
     require_lab()
     action = os.environ.get('FREEPBX_CALENDAR_ACTION', '')
-    if action == 'inventory':
-        inventory()
-    elif action == 'create':
-        create()
-    elif action == 'update':
-        update()
-    elif action == 'remove':
-        remove()
-    elif action == 'owned-state':
-        print('owned=' + ('yes' if owned_rows() else 'no'))
-    elif action == 'verify-page':
-        verify_page(os.environ.get('FREEPBX_CALENDAR_STAGE', ''))
-    elif action == 'verify-feedback':
-        verify_feedback_privacy()
-    elif action == 'ensure-absent':
-        assert_absent()
-    else:
+    handlers = {
+        'inventory': inventory,
+        'create': create,
+        'update': update,
+        'remove': remove,
+        'owned-state': lambda: print('owned=' + ('yes' if owned_rows() else 'no')),
+        'verify-page': lambda: verify_page(os.environ.get('FREEPBX_CALENDAR_STAGE', '')),
+        'verify-feedback': verify_feedback_privacy,
+        'ensure-absent': assert_absent,
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Set a recognized Local Calendar fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

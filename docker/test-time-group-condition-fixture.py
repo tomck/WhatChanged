@@ -1,6 +1,6 @@
 import importlib.util
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
     'time_group_condition_fixture', Path(__file__).with_name('time-group-condition-fixture.py')
@@ -48,10 +48,10 @@ class FormFixtureTests(unittest.TestCase):
             options = {'goto0': [('Extensions', 'Extensions', False)],
                        'Extensions0': [('from-did-direct,79071,1', 'WhatChanged 4G Time Target One', False)]}
 
-        self.assertEqual(FIXTURE.choose_option(Parser(), 'Extensions0', lambda v, l: 'Target One' in l),
+        self.assertEqual(FIXTURE.choose_option(Parser(), 'Extensions0', lambda value, label: 'Target One' in label),
                          'from-did-direct,79071,1')
         with self.assertRaisesRegex(RuntimeError, 'exactly one owned value'):
-            FIXTURE.choose_option(Parser(), 'Extensions0', lambda v, l: 'missing' in l)
+            FIXTURE.choose_option(Parser(), 'Extensions0', lambda value, label: 'missing' in label)
 
 
 if __name__ == '__main__':

@@ -38,10 +38,12 @@ Before preparing a release candidate, run every required gate with one
 fail-closed command:
 
 ```sh
+composer install --no-interaction --no-progress
 ./docker/release-candidate-gate.sh
 ```
 
-It runs the Apache FreePBX 17, nginx/PHP-FPM FreePBX 17, legacy PHP, and
+It first enforces the pinned PSR-12 PHP_CodeSniffer ruleset, then runs the
+Apache FreePBX 17, nginx/PHP-FPM FreePBX 17, legacy PHP, and
 digest-pinned FreePBX 16/15/14 real-image gates in a fixed order. Each run
 leaves per-leg logs, source and artifact SHA-256 identities, and a durable
 summary beneath ignored `dist/release-gates/`. Use `--list` to inspect the
@@ -153,6 +155,28 @@ composer lint:style
 The ruleset documents two compatibility exceptions: PHP 5.6 cannot express
 constant visibility, and FreePBX's conventional BMO entry point must register
 the module autoloader while declaring the framework class.
+
+Python development tools are pinned separately from the runtime watcher. Set up
+the repository-local environment and run the offline readability gate with:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements-dev.txt
+./docker/python-style-gate.sh
+```
+
+Shell scripts are checked without executing them. Install ShellCheck with the
+host package manager, then run:
+
+```sh
+./docker/shell-style-gate.sh
+```
+
+These checks do not start Docker or submit FreePBX forms. The Python gate also
+enforces the fixture command-dispatch limit so future action lists do not grow
+back into long `if`/`elif` ladders. The current complexity ceiling is 20; reduce
+complex code by extracting named decisions and operations rather than adding a
+suppression.
 
 Build the unified module and both optional standalone watcher formats with:
 

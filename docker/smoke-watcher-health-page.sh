@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 WATCHER_VERSION=$(sed -n 's/^watcher_version=//p' "$ROOT_DIR/deploy/release-versions.sh")
 MODULE_VERSION=$(sed -n 's/^module_version=//p' "$ROOT_DIR/deploy/release-versions.sh")
 ENV_FILE=${FREEPBX_LAB_ENV_FILE:-"$ROOT_DIR/.env.lab"}
@@ -13,6 +13,7 @@ case "$BASE_URL" in
 esac
 [ -r "$ENV_FILE" ] || { echo "Missing local lab credentials: $ENV_FILE" >&2; exit 2; }
 set -a
+# shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
 

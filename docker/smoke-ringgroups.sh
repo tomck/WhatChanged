@@ -2,7 +2,7 @@
 # Authenticated Ring Groups coverage on the disposable FreePBX Docker lab.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 RUN_TAG="ringgroup-form-$(date +%s)"

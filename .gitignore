@@ -14,3 +14,6 @@ dist/signed-release-*/
 dist/validation-*.log
 /dist/release-gates/
 /docker/coverage-discovery-state/
+/vendor/
+/.venv/
+/.tools/

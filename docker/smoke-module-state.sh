@@ -2,14 +2,13 @@
 # Verify Module Admin state while preserving the fixture's exact prior state.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 RUN_TAG="module-state-$(date +%s)-$$"
 FIXTURE_SOURCE='/srv/pendingchanges/docker/fixtures/whatchangedlab'
 FIXTURE_TARGET='/var/www/html/admin/modules/whatchangedlab'
 INITIAL_PRESENT=0
 INITIAL_ENABLED=''
-INSTALLED_BY_TEST=0
 NORMALIZE_ACTIVE=0
 NORMALIZE_ORIGINAL=''
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
@@ -155,7 +154,6 @@ case "$count" in
   0)
     compose exec -T pbx sh -lc "test ! -e '$FIXTURE_TARGET'"
     compose exec -T pbx sh -lc "cp -R '$FIXTURE_SOURCE' '$FIXTURE_TARGET' && chown -R asterisk:asterisk '$FIXTURE_TARGET' && su -s /bin/sh asterisk -c '/var/lib/asterisk/bin/fwconsole ma install whatchangedlab'" >/dev/null
-    INSTALLED_BY_TEST=1
     enabled=$(module_row); enabled=${enabled#*:}; enabled=${enabled%%:*}
     apply_clean
     ;;

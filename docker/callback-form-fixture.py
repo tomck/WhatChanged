@@ -265,61 +265,71 @@ def verify_page(stage):
     print('WhatChanged rendered readable, identifier-protected Callback evidence before Apply Config.')
 
 
+def ensure_absent():
+    assert_candidates_absent()
+    if callback_count() or astdb_count():
+        raise RuntimeError('Callback candidate or support AstDB state is already in use.')
+
+
+def create():
+    assert_owned_extension()
+    if callback_rows():
+        raise RuntimeError('An owned Callback record already exists; refusing to overwrite it.')
+    submit_callback(FORM.login(), 'add', CALLBACK_NAME, '0')
+    row = owned_callback()
+    if row[1] != CALLBACK_NAME or row[2] != '0':
+        raise RuntimeError('Authenticated Callback add handler did not persist the expected owned metadata.')
+    print('Created the owned Callback with blank number and caller ID, owned internal destination, and zero delay.')
+
+
+def update():
+    owned_callback()
+    submit_callback(FORM.login(), 'edit', CALLBACK_UPDATED, '1')
+    row = owned_callback()
+    if row[1] != CALLBACK_UPDATED or row[2] != '1':
+        raise RuntimeError('Authenticated Callback edit handler did not persist the safe description/delay update.')
+    print('Updated the owned Callback description and delay using the authenticated form.')
+
+
+def state():
+    devices, users = extension_rows()
+    extension_owned = bool(devices and users and devices[0][1] == EXTENSION_NAME and users[0][1] == EXTENSION_NAME)
+    callback_owned = False
+    try:
+        owned_callback()
+        callback_owned = True
+    except RuntimeError:
+        pass
+    print('owned_support=' + str(extension_owned).lower() + ' owned_callback=' + str(callback_owned).lower())
+
+
+def action_handlers():
+    return {
+        'ensure-absent': ensure_absent,
+        'inventory-add': lambda: inventory(FORM.login()),
+        'inventory-edit': lambda: inventory(FORM.login(), editing=True),
+        'create-support': lambda: create_support_extension(FORM.login()),
+        'create': create,
+        'update': update,
+        'remove': lambda: remove_callback(FORM.login()),
+        'remove-support': lambda: remove_support_extension(FORM.login()),
+        'verify-create': lambda: verify_page('create'),
+        'verify-update': lambda: verify_page('update'),
+        'verify-remove': lambda: verify_page('remove'),
+        'state': state,
+        'verify-absent': assert_absent,
+    }
+
+
 def main():
     require_lab()
     if len(sys.argv) != 2:
         raise RuntimeError('Expected one Callback fixture action.')
     action = sys.argv[1]
-    if action == 'ensure-absent':
-        assert_candidates_absent()
-        if callback_count() or astdb_count():
-            raise RuntimeError('Callback candidate or support AstDB state is already in use.')
-    elif action == 'inventory-add':
-        inventory(FORM.login())
-    elif action == 'inventory-edit':
-        inventory(FORM.login(), editing=True)
-    elif action == 'create-support':
-        create_support_extension(FORM.login())
-    elif action == 'create':
-        assert_owned_extension()
-        if callback_rows():
-            raise RuntimeError('An owned Callback record already exists; refusing to overwrite it.')
-        submit_callback(FORM.login(), 'add', CALLBACK_NAME, '0')
-        row = owned_callback()
-        if row[1] != CALLBACK_NAME or row[2] != '0':
-            raise RuntimeError('Authenticated Callback add handler did not persist the expected owned metadata.')
-        print('Created the owned Callback with blank number and caller ID, owned internal destination, and zero delay.')
-    elif action == 'update':
-        current = owned_callback()
-        submit_callback(FORM.login(), 'edit', CALLBACK_UPDATED, '1')
-        row = owned_callback()
-        if row[1] != CALLBACK_UPDATED or row[2] != '1':
-            raise RuntimeError('Authenticated Callback edit handler did not persist the safe description/delay update.')
-        print('Updated the owned Callback description and delay using the authenticated form.')
-    elif action == 'remove':
-        remove_callback(FORM.login())
-    elif action == 'remove-support':
-        remove_support_extension(FORM.login())
-    elif action == 'verify-create':
-        verify_page('create')
-    elif action == 'verify-update':
-        verify_page('update')
-    elif action == 'verify-remove':
-        verify_page('remove')
-    elif action == 'state':
-        devices, users = extension_rows()
-        extension_owned = bool(devices and users and devices[0][1] == EXTENSION_NAME and users[0][1] == EXTENSION_NAME)
-        callback_owned = False
-        try:
-            owned_callback()
-            callback_owned = True
-        except RuntimeError:
-            pass
-        print('owned_support=' + str(extension_owned).lower() + ' owned_callback=' + str(callback_owned).lower())
-    elif action == 'verify-absent':
-        assert_absent()
-    else:
+    handler = action_handlers().get(action)
+    if handler is None:
         raise RuntimeError('Unknown Callback fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

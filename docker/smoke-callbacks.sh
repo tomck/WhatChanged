@@ -1,7 +1,7 @@
 #!/bin/sh
 # Authenticated Callbacks lifecycle in the fixed disposable FreePBX Docker lab.
 set -eu
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 RUN_TAG="callback-$(date +%s)"
@@ -127,7 +127,7 @@ fixture inventory-add
 
 run_callback_case() {
   stage=$1; action=$2; expected_columns=$3; page_stage=$4
-  required=1; source_op="$stage"
+  required=1
   begin_case "$stage"
   fixture "$action"
   wait_newer "$before"

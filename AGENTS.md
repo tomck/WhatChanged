@@ -108,6 +108,34 @@ These rules apply to the entire repository.
 - Keep templates under `views/`; escape user-visible dynamic values and avoid
   adding configuration access or business logic to templates.
 
+## Python and shell architecture and style
+
+- Follow PEP 8 for Python and the checked-in Ruff configuration. Install the
+  pinned development dependency from `requirements-dev.txt`; do not depend on
+  whichever formatter or linter version happens to be installed globally.
+- Keep fixture entry points declarative: map action names to small named
+  operations, reject unknown actions explicitly, and keep substantive behavior
+  out of large lambdas. A fixture `main()` command dispatcher must not grow
+  beyond the limit enforced by `docker/test-fixture-dispatch-style.py`.
+- Extract repeated authentication, form parsing, database access, and privacy
+  checking into focused support modules when doing so removes real duplication.
+  Keep feature-specific ownership, mutation, restoration, and safety rules in
+  the feature fixture; do not replace them with a large inheritance framework.
+- Prefer names that describe the FreePBX operation or evidence being handled.
+  Do not use an exploratory phase number as the only explanation of a function,
+  fixture, or test. Comments should explain safety constraints and surprising
+  FreePBX behavior rather than narrating obvious statements.
+- Keep functions single-purpose and below the configured complexity limit.
+  When a complexity warning is legitimate, split decision-making from I/O and
+  give each resulting operation a domain-specific name; do not silence the
+  warning merely to pass the gate.
+- Shell scripts must pass ShellCheck. Preserve the script's declared shell and
+  portability boundary, quote expansions, fail on unhandled errors, and use a
+  narrowly documented directive only when ShellCheck cannot model an intentional
+  construct. Do not add a global suppression for a local finding.
+- Static style checks are offline checks. Running them is not authorization to
+  start Docker, exercise authenticated FreePBX handlers, or run release gates.
+
 ## Watcher and data handling
 
 - The watcher database account must remain local and SELECT-only.
@@ -145,7 +173,18 @@ These rules apply to the entire repository.
   by the test unless the user explicitly authorizes a full reset.
 - Before a release, run the complete deterministic gate and retain its ignored
   manifest: `./docker/release-candidate-gate.sh`. Its fixed plan must include
-  all four individual gates below; do not rely on an agent remembering them.
+  the mandatory PSR-12 style gate and all four individual compatibility gates
+  below; do not rely on an agent remembering them.
+- Run `composer install --no-interaction --no-progress` to install the exact
+  development tools pinned by `composer.lock`. The release gate must fail,
+  with that remediation command, when PHP_CodeSniffer is unavailable; it must
+  never silently skip coding-style validation.
+- Run `./docker/php-style-gate.sh` to validate `composer.lock` and the checked-in
+  PSR-12 ruleset before any packaging or compatibility work begins.
+- Run `./docker/python-style-gate.sh` for the pinned Ruff checks and
+  `./docker/shell-style-gate.sh` for ShellCheck before release testing. These
+  gates must fail with an exact installation remedy when their tools are absent;
+  they must never silently skip style validation.
 - Before a release, run the complete FreePBX 17 gate:
   `./docker/lab-gate.sh`.
 - Run `./docker/nginx-lab-gate.sh` to execute the same FreePBX 17 gate through

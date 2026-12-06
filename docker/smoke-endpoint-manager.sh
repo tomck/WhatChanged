@@ -7,7 +7,7 @@
 # the watcher still discovers and handles every column present at runtime.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
 

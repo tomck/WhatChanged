@@ -13,7 +13,6 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'docker' / 'docker-compose.yml'
 BASE_URL = os.environ.get('FREEPBX_LAB_URL', 'http://127.0.0.1:8080').rstrip('/')
@@ -402,61 +401,78 @@ def verify_queue_page(opener, expected_field, expected_after=None):
     print('WhatChanged rendered the Queue by its stable name and readable field evidence.')
 
 
+def prepare_extensions(opener):
+    ensure_candidates_absent()
+    create_extension(opener)
+    create_extension(opener, FAILOVER_EXTENSION, FAILOVER_MARKER)
+    print('Prepared the owner-verified synthetic Queue member and failover target.')
+
+
+def change_queue(opener):
+    group = os.environ.get('FREEPBX_QUEUE_GROUP', '')
+    _, parser = queue_form(opener)
+    if group == 'failover':
+        changes = {'goto0': 'Extensions'}
+        select = next((key for key in parser.options if key.startswith('Extensions')), None)
+        if not select:
+            raise RuntimeError('The Queue edit form did not offer an Extensions failover selector.')
+        changes[select] = extension_destination(parser, FAILOVER_MARKER)
+    else:
+        changes = changes_for_group(parser, group)
+        if group == 'name':
+            changes = {'name': QUEUE_MARKER + ' Updated'}
+    if not changes:
+        raise RuntimeError('The installed Queue form did not offer safe values for this control group.')
+    save_queue(opener, changes)
+    if group == 'members':
+        verify_member_readback(opener)
+
+
+def verify_page(opener):
+    verify_queue_page(
+        opener,
+        os.environ.get('FREEPBX_QUEUE_EXPECTED_FIELD', 'Queue Name'),
+        os.environ.get('FREEPBX_QUEUE_EXPECTED_AFTER'),
+    )
+
+
+def remove_owned_queue(opener):
+    remove_queue(opener)
+    print('Removed only the owned synthetic Queue through the authenticated handler.')
+
+
+def remove_owned_extension(opener):
+    remove_extension(opener)
+    print('Removed only the owned synthetic Queue member through the authenticated handler.')
+
+
+def cleanup(opener):
+    remove_queue(opener)
+    remove_extension(opener)
+    ensure_candidates_absent()
+    print('Owned Queue and member fixtures are absent.')
+
+
 def main():
     require_lab()
     opener = login()
     action = os.environ.get('FREEPBX_QUEUE_ACTION', 'inventory')
-    if action == 'inventory':
-        inventory(opener)
-    elif action == 'ensure-absent':
-        ensure_candidates_absent()
-    elif action == 'prepare-extension':
-        ensure_candidates_absent()
-        create_extension(opener)
-        create_extension(opener, FAILOVER_EXTENSION, FAILOVER_MARKER)
-        print('Prepared the owner-verified synthetic Queue member and failover target.')
-    elif action == 'verify-destination':
-        verify_form_choices(opener)
-    elif action == 'add-queue':
-        create_queue(opener)
-    elif action == 'change-queue':
-        group = os.environ.get('FREEPBX_QUEUE_GROUP', '')
-        if group == 'failover':
-            _, parser = queue_form(opener)
-            changes = {'goto0': 'Extensions'}
-            select = next((key for key in parser.options if key.startswith('Extensions')), None)
-            if not select:
-                raise RuntimeError('The Queue edit form did not offer an Extensions failover selector.')
-            changes[select] = extension_destination(parser, FAILOVER_MARKER)
-        else:
-            _, parser = queue_form(opener)
-            changes = changes_for_group(parser, group)
-            if group == 'name':
-                changes = {'name': QUEUE_MARKER + ' Updated'}
-        if not changes:
-            raise RuntimeError('The installed Queue form did not offer safe values for this control group.')
-        save_queue(opener, changes)
-        if group == 'members':
-            verify_member_readback(opener)
-    elif action == 'verify-page':
-        verify_queue_page(
-            opener,
-            os.environ.get('FREEPBX_QUEUE_EXPECTED_FIELD', 'Queue Name'),
-            os.environ.get('FREEPBX_QUEUE_EXPECTED_AFTER'),
-        )
-    elif action == 'remove-queue':
-        remove_queue(opener)
-        print('Removed only the owned synthetic Queue through the authenticated handler.')
-    elif action == 'remove-extension':
-        remove_extension(opener)
-        print('Removed only the owned synthetic Queue member through the authenticated handler.')
-    elif action == 'cleanup':
-        remove_queue(opener)
-        remove_extension(opener)
-        ensure_candidates_absent()
-        print('Owned Queue and member fixtures are absent.')
-    else:
+    handlers = {
+        'inventory': lambda: inventory(opener),
+        'ensure-absent': ensure_candidates_absent,
+        'prepare-extension': lambda: prepare_extensions(opener),
+        'verify-destination': lambda: verify_form_choices(opener),
+        'add-queue': lambda: create_queue(opener),
+        'change-queue': lambda: change_queue(opener),
+        'verify-page': lambda: verify_page(opener),
+        'remove-queue': lambda: remove_owned_queue(opener),
+        'remove-extension': lambda: remove_owned_extension(opener),
+        'cleanup': lambda: cleanup(opener),
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Unknown Queue fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

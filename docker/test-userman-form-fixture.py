@@ -3,7 +3,6 @@
 import importlib.util
 from pathlib import Path
 
-
 SOURCE = Path(__file__).with_name('userman-form-fixture.py')
 SPEC = importlib.util.spec_from_file_location('userman_form_fixture', SOURCE)
 fixture = importlib.util.module_from_spec(SPEC)

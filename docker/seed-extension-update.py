@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Stage a full-form FreePBX extension edit in the disposable lab only."""
+import http.cookiejar
 import os
 import re
-import sys
+import urllib.error
 import urllib.parse
 import urllib.request
-import urllib.error
-import http.cookiejar
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -20,11 +19,17 @@ base = os.environ.get("FREEPBX_LAB_URL", "http://127.0.0.1:8080")
 
 class Form(HTMLParser):
     def __init__(self):
-        super().__init__(); self.fields = {}; self.in_form = False; self.select = None
+        super().__init__()
+        self.fields = {}
+        self.in_form = False
+        self.select = None
+
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
-        if tag == "form" and a.get("id") == "frm_extensions": self.in_form = True
-        if not self.in_form: return
+        if tag == "form" and a.get("id") == "frm_extensions":
+            self.in_form = True
+        if not self.in_form:
+            return
         if tag == "input" and a.get("name") and (a.get("type") not in {"checkbox", "radio"} or "checked" in a):
             self.fields[a["name"]] = a.get("value", "")
         elif tag == "select" and a.get("name"):
@@ -36,9 +41,12 @@ class Form(HTMLParser):
                 self.fields[self.select] = a.get("value", "")
             else:
                 self.fields.setdefault(self.select, a.get("value", ""))
+
     def handle_endtag(self, tag):
-        if tag == "select": self.select = None
-        elif tag == "form": self.in_form = False
+        if tag == "select":
+            self.select = None
+        elif tag == "form":
+            self.in_form = False
 
 jar = http.cookiejar.CookieJar()
 opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
@@ -46,8 +54,10 @@ opener.open(base + "/admin/config.php").read()
 login = urllib.parse.urlencode({"username": os.environ["FREEPBX_LAB_ADMIN_USER"], "password": os.environ["FREEPBX_LAB_ADMIN_PASSWORD"]}).encode()
 opener.open(base + "/admin/config.php", login).read()
 url = base + "/admin/config.php?display=extensions&extdisplay=7001"
-parser = Form(); parser.feed(opener.open(url).read().decode("utf-8", "replace"))
-if not parser.fields: raise SystemExit("extension edit form was not available")
+parser = Form()
+parser.feed(opener.open(url).read().decode("utf-8", "replace"))
+if not parser.fields:
+    raise SystemExit("extension edit form was not available")
 mode = os.environ.get("FREEPBX_EXTENSION_UPDATE_MODE", "name")
 parser.fields.update({"display": "extensions", "action": "edit", "extdisplay": "7001", "extension": "7001"})
 if mode == "normalize":

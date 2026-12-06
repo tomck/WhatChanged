@@ -3,7 +3,6 @@
 import importlib.util
 from pathlib import Path
 
-
 path = Path(__file__).with_name('queue-form-fixture.py')
 spec = importlib.util.spec_from_file_location('queue_form_fixture', path)
 fixture = importlib.util.module_from_spec(spec)

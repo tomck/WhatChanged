@@ -2,7 +2,7 @@
 # Validate readable Fax Configuration channel-limit drift in Docker.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
 compose() { docker compose -f "$COMPOSE_FILE" "$@"; }

@@ -5,7 +5,7 @@
 # carrier.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 ENV_FILE=${FREEPBX_LAB_ENV_FILE:-"$ROOT_DIR/.env.lab"}
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
@@ -19,7 +19,10 @@ DIAL_STRING='Local/invalid@from-internal/$OUTNUM$'
 case "$ACTION" in seed|update|cleanup) ;; *) exit 2 ;; esac
 [ -r "$ENV_FILE" ] || exit 2
 case "$BASE_URL" in http://127.0.0.1:*|http://localhost:*) ;; *) exit 2 ;; esac
-set -a; . "$ENV_FILE"; set +a
+set -a
+# shellcheck source=/dev/null
+. "$ENV_FILE"
+set +a
 
 COOKIE_JAR=$(mktemp)
 TRUNK_PAGE=$(mktemp)

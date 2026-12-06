@@ -3,7 +3,7 @@
 # FreePBX button. Never point FREEPBX_LAB_URL at a production PBX.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 ENV_FILE=${FREEPBX_LAB_ENV_FILE:-"$ROOT_DIR/.env.lab"}
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 case "$BASE_URL" in
@@ -12,6 +12,7 @@ case "$BASE_URL" in
 esac
 [ -r "$ENV_FILE" ] || { echo "Missing local lab credentials: $ENV_FILE" >&2; exit 1; }
 set -a
+# shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
 

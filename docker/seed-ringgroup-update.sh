@@ -3,11 +3,12 @@
 # The smoke suite owns group 7002; no production target is permitted.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 ENV_FILE=${FREEPBX_LAB_ENV_FILE:-"$ROOT_DIR/.env.lab"}
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 [ -r "$ENV_FILE" ] || exit 2
 set -a
+# shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
 

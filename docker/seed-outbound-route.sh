@@ -3,7 +3,7 @@
 # handlers. The fixed name/patterns belong only to the disposable Docker lab.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 ENV_FILE=${FREEPBX_LAB_ENV_FILE:-"$ROOT_DIR/.env.lab"}
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
@@ -22,6 +22,7 @@ case "$BASE_URL" in
 esac
 
 set -a
+# shellcheck source=/dev/null
 . "$ENV_FILE"
 set +a
 COOKIE_JAR=$(mktemp)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create/edit/remove one synthetic voicemail extension through FreePBX HTTP."""
-import http.cookiejar
 import html
+import http.cookiejar
 import os
 import re
 import secrets
@@ -10,7 +10,6 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = Path(os.environ.get('FREEPBX_LAB_ENV_FILE', ROOT / '.env.lab'))
@@ -188,7 +187,6 @@ def create(opener):
     if fields.get('name') not in (None, '', FIXTURE_NAME):
         raise RuntimeError('refusing to modify extension 79021 because it is not this fixture')
     if fields.get('name') != FIXTURE_NAME:
-        pin = str(secrets.randbelow(90000000) + 10000000)
         quick_create = urllib.request.Request(
             BASE_URL + '/admin/ajax.php?module=core&command=quickcreate',
             urllib.parse.urlencode({
@@ -379,7 +377,6 @@ def change_recording(opener):
 
 def verify_recording_presentation(opener):
     control = os.environ.get('FREEPBX_RECORDING_CONTROL', '')
-    target = os.environ.get('FREEPBX_RECORDING_TARGET', '')
     _, fields = form_for(opener)
     if not ensure_fixture_owner(fields) or not control.startswith('recording_'):
         raise RuntimeError('recording presentation check requires the owned synthetic extension')
@@ -490,24 +487,20 @@ def main():
     load_env()
     action = os.environ.get('FREEPBX_VOICEMAIL_ACTION', 'create')
     opener = opener_for_lab()
-    if action == 'create':
-        create(opener)
-    elif action == 'create-recording':
-        create_recording(opener)
-    elif action == 'inspect-recording':
-        inspect_recording(opener)
-    elif action == 'change-recording':
-        change_recording(opener)
-    elif action == 'verify-recording-presentation':
-        verify_recording_presentation(opener)
-    elif action == 'change-email':
-        change_email(opener)
-    elif action == 'change-control':
-        change_control(opener)
-    elif action == 'cleanup':
-        cleanup(opener)
-    else:
+    handlers = {
+        'create': lambda: create(opener),
+        'create-recording': lambda: create_recording(opener),
+        'inspect-recording': lambda: inspect_recording(opener),
+        'change-recording': lambda: change_recording(opener),
+        'verify-recording-presentation': lambda: verify_recording_presentation(opener),
+        'change-email': lambda: change_email(opener),
+        'change-control': lambda: change_control(opener),
+        'cleanup': lambda: cleanup(opener),
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('unsupported voicemail fixture action')
+    handler()
 
 
 if __name__ == '__main__':

@@ -18,7 +18,8 @@ if [ -z "$freepbx_webroot" ] || [ ! -d "$module" ]; then
     echo 'Could not locate the installed pendingchanges module from FreePBX AMPWEBROOT.' >&2
     exit 1
 fi
-export GPG_TTY="$(tty)"
+GPG_TTY=$(tty)
+export GPG_TTY
 if [ "$GPG_TTY" = "not a tty" ]; then
     echo "Run this from an interactive SSH terminal, not through a job or pipe." >&2
     exit 1
@@ -27,6 +28,8 @@ testfile="$(mktemp /tmp/pendingchanges-signing-preflight.XXXXXX.asc)"
 trap 'rm -f "$testfile"' EXIT HUP INT TERM
 
 echo "Unlocking the local signing key..."
+# The unprivileged caller owns the temporary output file; only GPG needs root keyring access.
+# shellcheck disable=SC2024
 printf 'Pendingchanges signing preflight\n' |
     sudo env GPG_TTY="$GPG_TTY" gpg --local-user "${subkey}!" --armor --clearsign > "$testfile"
 sudo gpg --verify "$testfile" >/dev/null

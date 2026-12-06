@@ -6,14 +6,12 @@ import importlib.util
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
-
 
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'docker' / 'docker-compose.yml'
@@ -449,60 +447,82 @@ def verify_group_page(opener, expected_fields, expected_after=None):
     print('WhatChanged rendered the Ring Group by its stable name with readable settings.')
 
 
+def prepare_extensions(opener):
+    ensure_candidates_absent()
+    create_extension(opener, EXTENSION_ONE)
+    create_extension(opener, EXTENSION_TWO)
+    print('Prepared two owner-verified synthetic Ring Group extensions.')
+
+
+def verify_destinations(opener):
+    for extension in (EXTENSION_ONE, EXTENSION_TWO):
+        assert_owned_extension(extension)
+    _, parser = open_form(opener, '/admin/config.php?display=ringgroups&view=form')
+    destination_value(parser, EXTENSION_ONE)
+    destination_value(parser, EXTENSION_TWO)
+    print('The authenticated form offered both owned extension destinations.')
+
+
+def change_group(opener):
+    _, parser = group_form(opener)
+    group = os.environ.get('FREEPBX_RINGGROUP_GROUP', '')
+    changes = group_changes(parser, group)
+    if not changes:
+        raise RuntimeError('No safe values were available for the requested Ring Groups field group.')
+    save_group(opener, changes)
+    if group == 'members':
+        verify_member_readback(opener)
+    elif group == 'callerid':
+        verify_caller_id_readback(opener, changes['changecid'])
+
+
+def verify_page(opener):
+    verify_group_page(
+        opener,
+        os.environ.get('FREEPBX_RINGGROUP_EXPECTED_FIELDS', 'Ring Group Name'),
+        os.environ.get('FREEPBX_RINGGROUP_EXPECTED_AFTER'),
+    )
+
+
+def remove_owned_group(opener):
+    remove_group(opener)
+    print('Removed only the owned Ring Group through the authenticated handler.')
+
+
+def remove_owned_extensions(opener):
+    for extension in (EXTENSION_ONE, EXTENSION_TWO):
+        remove_extension(opener, extension)
+    print('Removed only the two owned Ring Group extensions through the authenticated handler.')
+
+
+def cleanup(opener):
+    remove_group(opener)
+    for extension in (EXTENSION_ONE, EXTENSION_TWO):
+        remove_extension(opener, extension)
+    ensure_candidates_absent()
+    print('Owned Ring Group, extension, and AstDB fixtures are absent.')
+
+
 def main():
     require_lab()
     opener = login()
     action = os.environ.get('FREEPBX_RINGGROUP_ACTION', 'inventory')
-    if action == 'inventory':
-        inventory(opener)
-    elif action == 'ensure-absent':
-        ensure_candidates_absent()
-    elif action == 'prepare-extensions':
-        ensure_candidates_absent()
-        create_extension(opener, EXTENSION_ONE)
-        create_extension(opener, EXTENSION_TWO)
-        print('Prepared two owner-verified synthetic Ring Group extensions.')
-    elif action == 'verify-destinations':
-        for extension in (EXTENSION_ONE, EXTENSION_TWO):
-            assert_owned_extension(extension)
-        _, parser = open_form(opener, '/admin/config.php?display=ringgroups&view=form')
-        destination_value(parser, EXTENSION_ONE)
-        destination_value(parser, EXTENSION_TWO)
-        print('The authenticated form offered both owned extension destinations.')
-    elif action == 'add-group':
-        add_group(opener)
-    elif action == 'change-group':
-        _, parser = group_form(opener)
-        group = os.environ.get('FREEPBX_RINGGROUP_GROUP', '')
-        changes = group_changes(parser, group)
-        if not changes:
-            raise RuntimeError('No safe values were available for the requested Ring Groups field group.')
-        save_group(opener, changes)
-        if group == 'members':
-            verify_member_readback(opener)
-        elif group == 'callerid':
-            verify_caller_id_readback(opener, changes['changecid'])
-    elif action == 'verify-page':
-        verify_group_page(
-            opener,
-            os.environ.get('FREEPBX_RINGGROUP_EXPECTED_FIELDS', 'Ring Group Name'),
-            os.environ.get('FREEPBX_RINGGROUP_EXPECTED_AFTER'),
-        )
-    elif action == 'remove-group':
-        remove_group(opener)
-        print('Removed only the owned Ring Group through the authenticated handler.')
-    elif action == 'remove-extensions':
-        for extension in (EXTENSION_ONE, EXTENSION_TWO):
-            remove_extension(opener, extension)
-        print('Removed only the two owned Ring Group extensions through the authenticated handler.')
-    elif action == 'cleanup':
-        remove_group(opener)
-        for extension in (EXTENSION_ONE, EXTENSION_TWO):
-            remove_extension(opener, extension)
-        ensure_candidates_absent()
-        print('Owned Ring Group, extension, and AstDB fixtures are absent.')
-    else:
+    handlers = {
+        'inventory': lambda: inventory(opener),
+        'ensure-absent': ensure_candidates_absent,
+        'prepare-extensions': lambda: prepare_extensions(opener),
+        'verify-destinations': lambda: verify_destinations(opener),
+        'add-group': lambda: add_group(opener),
+        'change-group': lambda: change_group(opener),
+        'verify-page': lambda: verify_page(opener),
+        'remove-group': lambda: remove_owned_group(opener),
+        'remove-extensions': lambda: remove_owned_extensions(opener),
+        'cleanup': lambda: cleanup(opener),
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Unknown Ring Groups fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

@@ -5,6 +5,9 @@ root_dir=$(cd "$(dirname "$0")/.." && pwd)
 gate=$root_dir/docker/release-candidate-gate.sh
 
 expected=$(printf '%s\n' \
+  $'php-psr12-style\t./docker/php-style-gate.sh' \
+  $'python-readability\t./docker/python-style-gate.sh' \
+  $'shell-readability\t./docker/shell-style-gate.sh' \
   $'apache-freepbx-17\t./docker/lab-gate.sh' \
   $'nginx-freepbx-17\t./docker/nginx-lab-gate.sh' \
   $'legacy-php-compatibility\t./docker/legacy-compatibility-gate.sh' \
@@ -31,7 +34,7 @@ trap 'rm -rf "$fixture"' EXIT
 mkdir -p "$fixture/docker" "$fixture/deploy" "$fixture/dist"
 cp "$gate" "$fixture/docker/release-candidate-gate.sh"
 chmod 0755 "$fixture/docker/release-candidate-gate.sh"
-for script in lab-gate.sh nginx-lab-gate.sh legacy-compatibility-gate.sh legacy-real-image-gate.sh; do
+for script in php-style-gate.sh python-style-gate.sh shell-style-gate.sh lab-gate.sh nginx-lab-gate.sh legacy-compatibility-gate.sh legacy-real-image-gate.sh; do
   printf '#!/usr/bin/env bash\nset -euo pipefail\necho "fixture %s passed"\n' "$script" \
     >"$fixture/docker/$script"
   chmod 0755 "$fixture/docker/$script"
@@ -50,7 +53,7 @@ pass_summary=$(find "$fixture/pass-records" -mindepth 2 -maxdepth 2 -name summar
 pass_results=$(dirname "$pass_summary")/results.tsv
 pass_artifacts=$(dirname "$pass_summary")/artifacts.tsv
 grep -q 'Status: \*\*passed\*\*' "$pass_summary"
-[[ $(tail -n +2 "$pass_results" | wc -l | tr -d ' ') == 4 ]]
+[[ $(tail -n +2 "$pass_results" | wc -l | tr -d ' ') == 7 ]]
 [[ $(tail -n +2 "$pass_artifacts" | wc -l | tr -d ' ') == 3 ]]
 
 printf '#!/usr/bin/env bash\nexit 7\n' >"$fixture/docker/nginx-lab-gate.sh"

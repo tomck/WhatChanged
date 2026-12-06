@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 """Authenticated, owner-guarded Paging lab fixture. Never initiates a call."""
-import importlib.util
 import html
+import importlib.util
+import json
 import os
 import re
-import json
 import subprocess
 import time
 import urllib.parse
 import urllib.request
-
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -274,6 +273,47 @@ def verify_extension_page(opener):
     print('WhatChanged rendered readable Core extension identity evidence.')
 
 
+def prepare_extensions(opener):
+    ensure_absent()
+    for extension in EXTENSIONS:
+        create_extension(opener, extension)
+    print('Created only the two owned PJSIP destinations required for membership ordering.')
+
+
+def verify_extensions():
+    for extension in EXTENSIONS:
+        assert_owned_extension(extension)
+    print('Owned Paging support extensions verified.')
+
+
+def create(opener):
+    if group_rows():
+        raise RuntimeError('Paging create refused because the candidate group is already occupied.')
+    if member_rows():
+        raise RuntimeError('Paging create refused because candidate membership rows exist.')
+    create_or_update(opener, 'WhatChanged 4M Paging Group', [EXTENSIONS[0]])
+
+
+def verify_owned():
+    assert_owned_group()
+    print('Owned Paging group and membership verified.')
+
+
+def verify_page_from_environment(opener):
+    expected = [item for item in os.environ.get('FREEPBX_PAGING_EXPECTED_TEXT', '').split('|') if item]
+    verify_page(opener, expected)
+
+
+def remove_owned_group(opener):
+    remove_group(opener)
+    print('Owned Paging group removed through the authenticated handler.')
+
+
+def remove_owned_extensions(opener):
+    remove_extensions(opener)
+    print('Owned Paging support extensions removed through Core.')
+
+
 def main():
     require_lab()
     action = os.environ.get('FREEPBX_PAGING_ACTION', 'inventory')
@@ -281,46 +321,24 @@ def main():
         opener = SHARED.login()
     except urllib.error.HTTPError as error:
         raise RuntimeError('Paging authentication returned HTTP {} after its bounded retry.'.format(error.code))
-    if action == 'inventory':
-        inventory(opener)
-    elif action == 'ensure-absent':
-        ensure_absent()
-    elif action == 'prepare-extensions':
-        ensure_absent()
-        for extension in EXTENSIONS:
-            create_extension(opener, extension)
-        print('Created only the two owned PJSIP destinations required for membership ordering.')
-    elif action == 'verify-extensions':
-        for extension in EXTENSIONS:
-            assert_owned_extension(extension)
-        print('Owned Paging support extensions verified.')
-    elif action == 'create':
-        if group_rows():
-            raise RuntimeError('Paging create refused because the candidate group is already occupied.')
-        assert_owned_group_absence = not member_rows()
-        if not assert_owned_group_absence:
-            raise RuntimeError('Paging create refused because candidate membership rows exist.')
-        create_or_update(opener, 'WhatChanged 4M Paging Group', [EXTENSIONS[0]])
-    elif action == 'update':
-        create_or_update(opener, 'WhatChanged 4M Paging Updated', list(EXTENSIONS))
-    elif action == 'verify-owned':
-        assert_owned_group()
-        print('Owned Paging group and membership verified.')
-    elif action == 'owned-state':
-        owned_state()
-    elif action == 'verify-page':
-        expected = [item for item in os.environ.get('FREEPBX_PAGING_EXPECTED_TEXT', '').split('|') if item]
-        verify_page(opener, expected)
-    elif action == 'verify-extension-page':
-        verify_extension_page(opener)
-    elif action == 'remove-group':
-        remove_group(opener)
-        print('Owned Paging group removed through the authenticated handler.')
-    elif action == 'remove-extensions':
-        remove_extensions(opener)
-        print('Owned Paging support extensions removed through Core.')
-    else:
+    handlers = {
+        'inventory': lambda: inventory(opener),
+        'ensure-absent': ensure_absent,
+        'prepare-extensions': lambda: prepare_extensions(opener),
+        'verify-extensions': verify_extensions,
+        'create': lambda: create(opener),
+        'update': lambda: create_or_update(opener, 'WhatChanged 4M Paging Updated', list(EXTENSIONS)),
+        'verify-owned': verify_owned,
+        'owned-state': owned_state,
+        'verify-page': lambda: verify_page_from_environment(opener),
+        'verify-extension-page': lambda: verify_extension_page(opener),
+        'remove-group': lambda: remove_owned_group(opener),
+        'remove-extensions': lambda: remove_owned_extensions(opener),
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Unknown Paging fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

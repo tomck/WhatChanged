@@ -3,7 +3,7 @@
 # non-local URL and cleans up only its own fixture records.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 MODULE_VERSION=$(sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$ROOT_DIR/module.xml" | head -n 1)
 WATCHER_VERSION=$(sed -n 's/^Version: //p' "$ROOT_DIR/packaging/watcher/DEBIAN/control")
@@ -70,6 +70,7 @@ docker compose -f "$COMPOSE_FILE" exec -T pbx php \
   /var/www/html/admin/modules/pendingchanges
 docker compose -f "$COMPOSE_FILE" exec -T pbx php /srv/pendingchanges/docker/test-baseline-migration.php
 docker compose -f "$COMPOSE_FILE" run --rm smoke
+python3 "$ROOT_DIR/docker/test-fixture-dispatch-style.py"
 "$ROOT_DIR/docker/smoke-freepbx-http.sh"
 "$ROOT_DIR/docker/smoke-breakers.sh"
 "$ROOT_DIR/docker/smoke-astdb.sh"

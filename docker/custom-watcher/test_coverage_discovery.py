@@ -1,13 +1,12 @@
 import json
 import os
-import sqlite3
 import secrets
+import sqlite3
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
 import coverage_discovery as discovery
-
 
 assert {'CONFERENCE', 'PINSETS'}.issubset(discovery.ASTDB_FAMILIES)
 

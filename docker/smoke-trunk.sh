@@ -2,7 +2,7 @@
 # Validate a collision-safe disabled custom-trunk lifecycle in Docker.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 RUN_TAG="custom-trunk-$(date +%s)-$$"
 OWNED_CREATED=0

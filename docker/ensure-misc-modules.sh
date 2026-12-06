@@ -2,7 +2,7 @@
 # Install the two official GPL modules needed by the Misc coverage smoke in the disposable lab.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
 compose() { docker compose -f "$COMPOSE_FILE" "$@"; }
@@ -10,7 +10,7 @@ changed=0
 
 for module in miscapps miscdests; do
   listing=$(compose exec -T pbx sh -c '/var/lib/asterisk/bin/fwconsole ma list' 2>/dev/null)
-  row=$(printf '%s\n' "$listing" | grep -E "\|[[:space:]]*$module[[:space:]]*\|" || true)
+  row=$(printf '%s\n' "$listing" | grep -E "\|[[:space:]]*${module}[[:space:]]*\|" || true)
   case "$row" in
     *Enabled*) continue ;;
     *'Not Installed'*|'')

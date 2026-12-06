@@ -6,13 +6,15 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-bundle_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+bundle_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 lifecycle=$bundle_dir/files/web-sensor-lifecycle.sh
 if [ ! -r "$lifecycle" ]; then
   echo "Watcher uninstall helper is missing: $lifecycle" >&2
   echo 'Extract the complete portable watcher archive, then run this command again.' >&2
   exit 1
 fi
+# The lifecycle path is derived from this verified portable bundle.
+# shellcheck source=/dev/null
 . "$lifecycle"
 if ! what_changed_remove_sensor_configuration; then
   echo 'The sensor ini files were removed, but an active web stack failed validation or reload.' >&2

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 STUB_DIR="$ROOT_DIR/docker/fixtures/reload-stub"
 WORK_DIR=$(mktemp -d "${TMPDIR:-/tmp}/what-changed-reload-test.XXXXXX")
 trap 'rm -rf "$WORK_DIR"' EXIT HUP INT TERM

@@ -1,11 +1,10 @@
 #!/bin/sh
 # Authenticated Announcements lifecycle in the fixed disposable FreePBX lab.
 set -eu
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 EXTENSION=79074
-EXTENSION_NAME='WhatChanged 4L Internal Target'
 ANNOUNCEMENT_NAME='WhatChanged 4L Synthetic Announcement'
 ANNOUNCEMENT_UPDATED="$ANNOUNCEMENT_NAME Updated"
 RECORDING_NAME='WhatChanged 4I Synthetic Recording'

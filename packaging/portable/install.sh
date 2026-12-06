@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-source_dir=$(CDPATH= cd -- "$(dirname -- "$0")/files" && pwd)
+source_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/files" && pwd)
 if [ ! -f "$source_dir/VERSION" ]; then
   echo 'Watcher bundle is incomplete: missing VERSION.' >&2
   exit 1

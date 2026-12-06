@@ -2,7 +2,7 @@
 # Exercise Core call-recording policies on the disposable Docker extension only.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
@@ -172,11 +172,19 @@ set_baseline_target() { eval "baseline_$1=\$2"; }
 
 wait_for "($clean_state) and s.get('observed_at',0)>0 and __import__('time').time()-s['observed_at']<120"
 case_number=1
+# These dynamically named values are read and updated through baseline_target
+# and set_baseline_target so one control loop can preserve each original value.
+# shellcheck disable=SC2034
 baseline_recording_in_external=dontcare
+# shellcheck disable=SC2034
 baseline_recording_out_external=dontcare
+# shellcheck disable=SC2034
 baseline_recording_in_internal=dontcare
+# shellcheck disable=SC2034
 baseline_recording_out_internal=dontcare
+# shellcheck disable=SC2034
 baseline_recording_ondemand=disable
+# shellcheck disable=SC2034
 baseline_recording_priority=priority-home
 before=$(observed_at)
 fixture create-recording

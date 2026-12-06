@@ -2,7 +2,7 @@
 # Authenticated PIN Sets lifecycle using only ephemeral values in the disposable lab.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 FREEPBX_LAB_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 case "$FREEPBX_LAB_URL" in http://127.0.0.1:8080|http://localhost:8080|http://127.0.0.1:8081|http://localhost:8081) ;; *) echo 'Refusing a URL outside the fixed disposable FreePBX lab endpoint.' >&2; exit 2 ;; esac
@@ -188,7 +188,7 @@ assert_report "$case_name" 'pinsets' 'pinsets_id,description,passwords,addtocdr'
 fixture verify-page create
 verify_feedback_privacy
 
-$(:) # preserve a clear shell boundary before the post-Apply discovery case
+# Begin the post-Apply discovery case after the preceding lifecycle completes.
 apply_case="$RUN_TAG-apply-create"
 "$ROOT_DIR/docker/coverage-discovery" begin "$apply_case" >/dev/null
 apply_clean

@@ -13,7 +13,6 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ROOT / 'docker' / 'docker-compose.yml'
 BASE_URL = os.environ.get('FREEPBX_LAB_URL', 'http://127.0.0.1:8080').rstrip('/')
@@ -470,7 +469,7 @@ def delete_route(opener, did, cid, owner):
         'action': 'delIncoming', 'didfilter': '', 'rnavsort': '',
     })
     url = BASE_URL + path
-    page = submit(opener, url, {'display': 'did', 'extdisplay': did + '/' + cid, 'action': 'delIncoming'})
+    submit(opener, url, {'display': 'did', 'extdisplay': did + '/' + cid, 'action': 'delIncoming'})
     if route_row(did, cid) is not None:
         raise RuntimeError('Authenticated Core deletion did not remove the owned route.')
 
@@ -529,80 +528,99 @@ def cleanup(opener):
     print('Removed only the owned inbound-route and destination fixtures.')
 
 
+def verify_destinations(opener):
+    assert_owned_extension()
+    assert_owned_group()
+    _, _, parser = open_form(opener, '/admin/config.php?display=did&view=form')
+    destination_value(parser, 'Extensions', EXTENSION_MARKER)
+    destination_value(parser, 'Ring_Groups', RING_GROUP_MARKER)
+    print('The authenticated route form offered the two owner-verified destination types.')
+
+
+def prepare(opener):
+    ensure_candidates_absent()
+    create_extension(opener)
+    create_group(opener)
+    print('Prepared the owner-verified synthetic extension and Ring Group destinations.')
+
+
+def add_route(opener):
+    did = os.environ.get('FREEPBX_ROUTE_DID', DID_OLD)
+    cid = os.environ.get('FREEPBX_ROUTE_CID', '')
+    description = os.environ.get('FREEPBX_ROUTE_DESCRIPTION', ROUTE_MARKER)
+    category = os.environ.get('FREEPBX_ROUTE_DESTINATION_CATEGORY', 'Extensions')
+    marker = EXTENSION_MARKER if category == 'Extensions' else RING_GROUP_MARKER
+    create_route(opener, did, cid, description, category, marker)
+
+
+def update_route(opener):
+    did = os.environ.get('FREEPBX_ROUTE_DID', DID_OLD)
+    cid = os.environ.get('FREEPBX_ROUTE_CID', '')
+    owner = os.environ.get('FREEPBX_ROUTE_OWNER', ROUTE_MARKER)
+    values = {}
+    for field in (
+        'extension', 'cidnum', 'description', 'pricid', 'privacyman',
+        'faxenabled', 'alertinfo', 'indication_zone',
+    ):
+        key = 'FREEPBX_ROUTE_' + field.upper()
+        if key in os.environ:
+            values[field] = os.environ[key]
+    for field in ('alertinfo', 'indication_zone'):
+        label_key = 'FREEPBX_ROUTE_' + field.upper() + '_LABEL'
+        if label_key in os.environ:
+            _, _, parser = open_form(opener, route_form_url(did, cid))
+            marker = os.environ[label_key].casefold()
+            matches = [value for value, label, _ in parser.options.get(field, []) if marker in label.casefold()]
+            if len(matches) != 1:
+                raise RuntimeError('The installed route form did not offer exactly one matching selection.')
+            values[field] = matches[0]
+    category = os.environ.get('FREEPBX_ROUTE_DESTINATION_CATEGORY')
+    if category:
+        values['destination_category'] = category
+        values['destination_marker'] = EXTENSION_MARKER if category == 'Extensions' else RING_GROUP_MARKER
+    change_route(opener, did, cid, values.get('description', owner), values, owner)
+
+
+def verify_page(opener):
+    verify_route_page(
+        opener,
+        os.environ.get('FREEPBX_ROUTE_DID', DID_OLD),
+        os.environ.get('FREEPBX_ROUTE_CID', ''),
+        os.environ.get('FREEPBX_ROUTE_OWNER', ROUTE_MARKER),
+        os.environ.get('FREEPBX_ROUTE_EXPECTED_FIELD', 'Description'),
+        os.environ.get('FREEPBX_ROUTE_EXPECTED_AFTER'),
+    )
+
+
+def remove_route(opener):
+    delete_route(
+        opener,
+        os.environ.get('FREEPBX_ROUTE_DID', DID_OLD),
+        os.environ.get('FREEPBX_ROUTE_CID', ''),
+        os.environ.get('FREEPBX_ROUTE_OWNER', ROUTE_MARKER),
+    )
+    print('Staged authenticated Core inbound-route removal.')
+
+
 def main():
     require_lab_url()
     opener = login()
     action = os.environ.get('FREEPBX_INBOUND_ROUTE_ACTION', 'inventory')
-    if action == 'inventory':
-        inventory(opener)
-    elif action == 'verify-destinations':
-        assert_owned_extension()
-        assert_owned_group()
-        _, _, parser = open_form(opener, '/admin/config.php?display=did&view=form')
-        destination_value(parser, 'Extensions', EXTENSION_MARKER)
-        destination_value(parser, 'Ring_Groups', RING_GROUP_MARKER)
-        print('The authenticated route form offered the two owner-verified destination types.')
-    elif action == 'verify-distinct-routes':
-        verify_distinct_routes()
-    elif action == 'prepare':
-        ensure_candidates_absent()
-        create_extension(opener)
-        create_group(opener)
-        print('Prepared the owner-verified synthetic extension and Ring Group destinations.')
-    elif action == 'add-route':
-        did = os.environ.get('FREEPBX_ROUTE_DID', DID_OLD)
-        cid = os.environ.get('FREEPBX_ROUTE_CID', '')
-        description = os.environ.get('FREEPBX_ROUTE_DESCRIPTION', ROUTE_MARKER)
-        category = os.environ.get('FREEPBX_ROUTE_DESTINATION_CATEGORY', 'Extensions')
-        marker = EXTENSION_MARKER if category == 'Extensions' else RING_GROUP_MARKER
-        create_route(opener, did, cid, description, category, marker)
-    elif action == 'change-route':
-        did = os.environ.get('FREEPBX_ROUTE_DID', DID_OLD)
-        cid = os.environ.get('FREEPBX_ROUTE_CID', '')
-        owner = os.environ.get('FREEPBX_ROUTE_OWNER', ROUTE_MARKER)
-        values = {}
-        for field in (
-            'extension', 'cidnum', 'description', 'pricid', 'privacyman',
-            'faxenabled', 'alertinfo', 'indication_zone',
-        ):
-            key = 'FREEPBX_ROUTE_' + field.upper()
-            if key in os.environ:
-                values[field] = os.environ[key]
-        for field in ('alertinfo', 'indication_zone'):
-            label_key = 'FREEPBX_ROUTE_' + field.upper() + '_LABEL'
-            if label_key in os.environ:
-                _, _, parser = open_form(opener, route_form_url(did, cid))
-                marker = os.environ[label_key].casefold()
-                matches = [value for value, label, _ in parser.options.get(field, []) if marker in label.casefold()]
-                if len(matches) != 1:
-                    raise RuntimeError('The installed route form did not offer exactly one matching selection.')
-                values[field] = matches[0]
-        category = os.environ.get('FREEPBX_ROUTE_DESTINATION_CATEGORY')
-        if category:
-            values['destination_category'] = category
-            values['destination_marker'] = EXTENSION_MARKER if category == 'Extensions' else RING_GROUP_MARKER
-        change_route(opener, did, cid, values.get('description', owner), values, owner)
-    elif action == 'verify-page':
-        verify_route_page(
-            opener,
-            os.environ.get('FREEPBX_ROUTE_DID', DID_OLD),
-            os.environ.get('FREEPBX_ROUTE_CID', ''),
-            os.environ.get('FREEPBX_ROUTE_OWNER', ROUTE_MARKER),
-            os.environ.get('FREEPBX_ROUTE_EXPECTED_FIELD', 'Description'),
-            os.environ.get('FREEPBX_ROUTE_EXPECTED_AFTER'),
-        )
-    elif action == 'cleanup':
-        cleanup(opener)
-    elif action == 'remove-route':
-        delete_route(
-            opener,
-            os.environ.get('FREEPBX_ROUTE_DID', DID_OLD),
-            os.environ.get('FREEPBX_ROUTE_CID', ''),
-            os.environ.get('FREEPBX_ROUTE_OWNER', ROUTE_MARKER),
-        )
-        print('Staged authenticated Core inbound-route removal.')
-    else:
+    handlers = {
+        'inventory': lambda: inventory(opener),
+        'verify-destinations': lambda: verify_destinations(opener),
+        'verify-distinct-routes': verify_distinct_routes,
+        'prepare': lambda: prepare(opener),
+        'add-route': lambda: add_route(opener),
+        'change-route': lambda: update_route(opener),
+        'verify-page': lambda: verify_page(opener),
+        'cleanup': lambda: cleanup(opener),
+        'remove-route': lambda: remove_route(opener),
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Unknown inbound-route fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

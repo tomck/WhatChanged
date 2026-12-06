@@ -31,7 +31,8 @@ for artifact in "$@"; do
   fi
 done
 
-export GPG_TTY="$(tty)"
+GPG_TTY=$(tty)
+export GPG_TTY
 checksum_file="$release_dir/SHA256SUMS"
 (
   cd "$release_dir"

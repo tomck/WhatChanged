@@ -2,7 +2,7 @@
 # Exercise User Management profile and UCP forms against the disposable Docker lab.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}

@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Offline safety tests for the authenticated Ring Groups lab fixture."""
 import importlib.util
-import os
 import unittest
 from pathlib import Path
-
 
 SPEC = importlib.util.spec_from_file_location('ringgroup_fixture', Path(__file__).with_name('ringgroup-form-fixture.py'))
 FIXTURE = importlib.util.module_from_spec(SPEC)

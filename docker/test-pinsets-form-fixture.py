@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Offline ownership and secret-handling checks for the PIN Sets fixture."""
 import importlib.util
-import inspect
 import re
 from pathlib import Path
 

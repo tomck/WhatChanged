@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Authenticated, ownership-guarded IVR form fixture for the Docker lab."""
-import importlib.util
-import json
 import html
+import importlib.util
 import os
 import re
 import sys
@@ -246,8 +245,8 @@ def route_destinations(opener):
 
 
 def verify_page(opener, expected):
-    import urllib.request
     import urllib.error
+    import urllib.request
     url = BASE + '/admin/config.php?display=pendingchanges'
     request = urllib.request.Request(url, headers={'Referer': url})
     try:
@@ -349,44 +348,43 @@ def inventory(opener):
         'invalid_ivr_ret', 'timeout_ivr_ret', 'retvm'}))
 
 
+def submit_menu_route(opener):
+    print('Starting owned IVR menu-entry submission.')
+    menu_route(opener)
+
+
 def main():
     require_lab()
     if len(sys.argv) < 2:
         raise RuntimeError('Specify a fixture action.')
     action = sys.argv[1]
-    if action in ('ensure-absent', 'inventory'):
-        if action == 'ensure-absent':
-            ensure_absent()
-            return
+    if action == 'ensure-absent':
+        ensure_absent()
+        return
+
     opener = FORM.login()
-    if action == 'inventory':
-        inventory(opener)
-    elif action == 'prepare-extensions':
-        create_extensions(opener)
-    elif action == 'create-ivr':
-        submit_create(opener)
-    elif action == 'menu-route':
-        print('Starting owned IVR menu-entry submission.')
-        menu_route(opener)
-    elif action == 'rename':
-        rename(opener)
-    elif action.startswith('control:'):
+    if action.startswith('control:'):
         _, field, value = action.split(':', 2)
         update_controls(opener, field, value)
-    elif action == 'route-destinations':
-        route_destinations(opener)
-    elif action == 'verify-page':
-        verify_page(opener, sys.argv[2:])
-    elif action == 'remove-ivr':
-        remove(opener)
-    elif action == 'remove-extensions':
-        remove_extensions(opener)
-    elif action == 'ensure-absent-after':
-        ensure_absent()
-    elif action == 'ownership-summary':
-        ownership_summary()
-    else:
+        return
+
+    handlers = {
+        'inventory': lambda: inventory(opener),
+        'prepare-extensions': lambda: create_extensions(opener),
+        'create-ivr': lambda: submit_create(opener),
+        'menu-route': lambda: submit_menu_route(opener),
+        'rename': lambda: rename(opener),
+        'route-destinations': lambda: route_destinations(opener),
+        'verify-page': lambda: verify_page(opener, sys.argv[2:]),
+        'remove-ivr': lambda: remove(opener),
+        'remove-extensions': lambda: remove_extensions(opener),
+        'ensure-absent-after': ensure_absent,
+        'ownership-summary': ownership_summary,
+    }
+    handler = handlers.get(action)
+    if handler is None:
         raise RuntimeError('Unknown IVR fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

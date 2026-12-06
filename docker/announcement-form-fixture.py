@@ -5,7 +5,6 @@ import importlib.util
 import json
 import os
 import re
-import sqlite3
 import subprocess
 import sys
 import urllib.parse
@@ -378,54 +377,61 @@ def state():
           + ' owned_support=' + str(extension_owned).lower())
 
 
+def ensure_absent():
+    assert_candidates_absent()
+    if RECORDING.file_state('en'):
+        raise RuntimeError('Synthetic System Recording file candidate already exists; refusing to overwrite it.')
+
+
+def create_recording():
+    if candidate_rows() or RECORDING.candidate_rows() or RECORDING.file_state('en'):
+        raise RuntimeError('System Recording candidate already exists; refusing to overwrite it.')
+    RECORDING.create_recording(FORM.login())
+
+
+def create():
+    assert_owned_extension()
+    create_announcement(FORM.login())
+
+
+def remove_recording():
+    if candidate_rows():
+        raise RuntimeError('An Announcement still exists; refusing to remove its recording dependency.')
+    if query('SELECT COUNT(*) FROM announcement WHERE recording_id=%s', (str(RECORDING.owned_row()[0]),))[0][0]:
+        raise RuntimeError('A remaining Announcement references the owned recording; refusing cleanup.')
+    RECORDING.delete_recording(FORM.login())
+
+
+def action_handlers():
+    return {
+        'ensure-absent': ensure_absent,
+        'inventory-add': lambda: inventory(FORM.login()),
+        'inventory-edit': lambda: inventory(FORM.login(), editing=True),
+        'create-support': lambda: create_extension(FORM.login()),
+        'create-recording': create_recording,
+        'create': create,
+        'update': lambda: update_announcement(FORM.login()),
+        'remove': lambda: remove_announcement(FORM.login()),
+        'remove-recording': remove_recording,
+        'remove-support': lambda: remove_extension(FORM.login()),
+        'cleanup-orphaned-support-astdb': cleanup_orphaned_support_astdb,
+        'verify-create': lambda: verify_page('create'),
+        'verify-update': lambda: verify_page('update'),
+        'verify-remove': lambda: verify_page('remove'),
+        'state': state,
+        'verify-absent': assert_all_absent,
+    }
+
+
 def main():
     require_lab()
     if len(sys.argv) != 2:
         raise RuntimeError('Expected one Announcement fixture action.')
     action = sys.argv[1]
-    if action == 'ensure-absent':
-        assert_candidates_absent()
-        if RECORDING.file_state('en'):
-            raise RuntimeError('Synthetic System Recording file candidate already exists; refusing to overwrite it.')
-    elif action == 'inventory-add':
-        inventory(FORM.login())
-    elif action == 'inventory-edit':
-        inventory(FORM.login(), editing=True)
-    elif action == 'create-support':
-        create_extension(FORM.login())
-    elif action == 'create-recording':
-        if candidate_rows() or RECORDING.candidate_rows() or RECORDING.file_state('en'):
-            raise RuntimeError('System Recording candidate already exists; refusing to overwrite it.')
-        RECORDING.create_recording(FORM.login())
-    elif action == 'create':
-        assert_owned_extension()
-        create_announcement(FORM.login())
-    elif action == 'update':
-        update_announcement(FORM.login())
-    elif action == 'remove':
-        remove_announcement(FORM.login())
-    elif action == 'remove-recording':
-        if candidate_rows():
-            raise RuntimeError('An Announcement still exists; refusing to remove its recording dependency.')
-        if query('SELECT COUNT(*) FROM announcement WHERE recording_id=%s', (str(RECORDING.owned_row()[0]),))[0][0]:
-            raise RuntimeError('A remaining Announcement references the owned recording; refusing cleanup.')
-        RECORDING.delete_recording(FORM.login())
-    elif action == 'remove-support':
-        remove_extension(FORM.login())
-    elif action == 'cleanup-orphaned-support-astdb':
-        cleanup_orphaned_support_astdb()
-    elif action == 'verify-create':
-        verify_page('create')
-    elif action == 'verify-update':
-        verify_page('update')
-    elif action == 'verify-remove':
-        verify_page('remove')
-    elif action == 'state':
-        state()
-    elif action == 'verify-absent':
-        assert_all_absent()
-    else:
+    handler = action_handlers().get(action)
+    if handler is None:
         raise RuntimeError('Unknown Announcement fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

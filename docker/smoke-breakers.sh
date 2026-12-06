@@ -4,7 +4,7 @@
 # applies it, then restores the original lab value and applies again.
 set -eu
 
-root_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+root_dir=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 compose_file="$root_dir/docker/docker-compose.yml"
 docker_cmd="docker compose -f $compose_file"
 

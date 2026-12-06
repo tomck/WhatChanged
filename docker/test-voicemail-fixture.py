@@ -4,7 +4,6 @@ import importlib.util
 import re
 from pathlib import Path
 
-
 SCRIPT = Path(__file__).with_name('seed-voicemail-fixture.py')
 SPEC = importlib.util.spec_from_file_location('voicemail_fixture', SCRIPT)
 fixture = importlib.util.module_from_spec(SPEC)

@@ -2,7 +2,6 @@
 import importlib.util
 from pathlib import Path
 
-
 module_path = Path(__file__).with_name('inbound-route-fixture.py')
 spec = importlib.util.spec_from_file_location('inbound_route_fixture', module_path)
 fixture = importlib.util.module_from_spec(spec)

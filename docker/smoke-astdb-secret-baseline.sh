@@ -4,7 +4,7 @@
 # This script refuses non-local URLs and changes only one disposable AstDB key.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 case "$BASE_URL" in

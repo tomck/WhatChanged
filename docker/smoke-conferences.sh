@@ -1,13 +1,11 @@
 #!/bin/sh
 # Authenticated, owner-guarded Conferences lifecycle in the fixed disposable lab.
 set -eu
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 RUN_TAG="conference-$(date +%s)"
 ROOM=799421
-NAME='WhatChanged synthetic conference'
-UPDATED="$NAME Updated"
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"
 case "$BASE_URL" in http://127.0.0.1:8080|http://localhost:8080|http://127.0.0.1:8081|http://localhost:8081) ;; *) echo 'Refusing a URL outside the fixed disposable FreePBX lab endpoint.' >&2; exit 2 ;; esac
 compose() { docker compose -f "$COMPOSE_FILE" "$@"; }

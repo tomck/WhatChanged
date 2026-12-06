@@ -504,7 +504,10 @@ class ChangePresenter
             $before = isset($value['before']) ? $value['before'] : '';
             $after = isset($value['after']) ? $value['after'] : '';
             if ((string) $before !== '' || (string) $after !== '') {
-                $details['fixedcid'] = array('before' => 'Protected value changed', 'after' => 'Protected value changed');
+                $details['fixedcid'] = array(
+                    'before' => 'Protected value changed',
+                    'after' => 'Protected value changed',
+                );
             }
         } elseif ((string) $value !== '') {
             $details['fixedcid'] = 'Protected value changed';
@@ -573,12 +576,18 @@ class ChangePresenter
         if (isset($details['description'])) {
             $value = $details['description'];
             if (is_array($value)) {
-                $name = (string) (isset($value['after']) && $value['after'] !== '' ? $value['after'] : (isset($value['before']) ? $value['before'] : $name));
+                $name = (string) (
+                    isset($value['after']) && $value['after'] !== ''
+                    ? $value['after']
+                    : (isset($value['before']) ? $value['before'] : $name)
+                );
             } elseif ($value !== '') {
                 $name = (string) $value;
             }
         }
-        $number = isset($identity['grpnum']) ? (string) $identity['grpnum'] : (isset($row['grpnum']) ? (string) $row['grpnum'] : 'record');
+        $number = isset($identity['grpnum'])
+            ? (string) $identity['grpnum']
+            : (isset($row['grpnum']) ? (string) $row['grpnum'] : 'record');
         return ($name !== '' ? 'Ring Group: ' . $name : 'Ring Group') . ' — number ' . $number;
     }
 
@@ -711,7 +720,13 @@ class ChangePresenter
     {
         $value = (string) $value;
         if ($keyword === 'member' || $keyword === 'dynmember') {
-            if (preg_match('/^(PJSIP|SIP|IAX2|Agent|ZAP|DAHDI|Local)\/([^,@]+)(?:@[^,]+)?,([0-9]+)$/', $value, $matches)) {
+            if (
+                preg_match(
+                    '/^(PJSIP|SIP|IAX2|Agent|ZAP|DAHDI|Local)\/([^,@]+)(?:@[^,]+)?,([0-9]+)$/',
+                    $value,
+                    $matches
+                )
+            ) {
                 return $matches[1] . ' member ' . $matches[2] . ' (penalty ' . $matches[3] . ')';
             }
             return $value;
@@ -731,14 +746,16 @@ class ChangePresenter
         if ($value === '0' && in_array($keyword, array('announcefreq', 'announce-frequency', 'maxwait'), true)) {
             return 'Disabled';
         }
-        if (ctype_digit($value) && in_array(
-            $keyword,
-            array(
+        if (
+            ctype_digit($value) && in_array(
+                $keyword,
+                array(
                 'timeout', 'retry', 'wrapuptime', 'maxwait', 'memberdelay',
                 'announcefreq', 'announce-frequency', 'min-announce', 'min-announce-frequency',
-            ),
-            true
-        )) {
+                ),
+                true
+            )
+        ) {
             return $value . ' seconds';
         }
         if ($keyword === 'maxlen' && ctype_digit($value)) {
@@ -975,11 +992,13 @@ class ChangePresenter
         if ($table === 'incoming' && $field === 'alertinfo' && strtolower((string) $value) === 'custom') {
             return 'Custom';
         }
-        if ($table !== 'incoming' || !in_array(
-            $field,
-            array('pricid', 'privacyman', 'faxenabled', 'faxdetection', 'fanswer', 'ringing', 'reversal'),
-            true
-        )) {
+        if (
+            $table !== 'incoming' || !in_array(
+                $field,
+                array('pricid', 'privacyman', 'faxenabled', 'faxdetection', 'fanswer', 'ringing', 'reversal'),
+                true
+            )
+        ) {
             return $value;
         }
         if ($value === 'CHECKED' || (string) $value === '1' || strtolower((string) $value) === 'yes') {
@@ -1013,11 +1032,13 @@ class ChangePresenter
                 return ucfirst($normalized);
             }
         }
-        if ($table === 'trunks' && in_array(
-            $field,
-            array('disabled', 'keepcid', 'continue', 'routedisplay'),
-            true
-        )) {
+        if (
+            $table === 'trunks' && in_array(
+                $field,
+                array('disabled', 'keepcid', 'continue', 'routedisplay'),
+                true
+            )
+        ) {
             return in_array(strtolower((string) $value), array('on', 'yes', '1', 'true'), true)
                 ? 'Yes'
                 : 'No';
@@ -1037,7 +1058,18 @@ class ChangePresenter
                 }
             }
             if ($field === 'strategy') {
-                $strategies = array('ringall' => 'Ring All', 'ringall-prim' => 'Ring All, Primary First', 'ringallv2-prim' => 'Ring All, Primary First', 'hunt' => 'Hunt', 'hunt-prim' => 'Hunt, Primary First', 'memoryhunt' => 'Memory Hunt', 'memoryhunt-prim' => 'Memory Hunt, Primary First', 'firstavailable' => 'First Available', 'firstnotonphone' => 'First Not on Phone', 'random' => 'Random');
+                $strategies = array(
+                    'ringall' => 'Ring All',
+                    'ringall-prim' => 'Ring All, Primary First',
+                    'ringallv2-prim' => 'Ring All, Primary First',
+                    'hunt' => 'Hunt',
+                    'hunt-prim' => 'Hunt, Primary First',
+                    'memoryhunt' => 'Memory Hunt',
+                    'memoryhunt-prim' => 'Memory Hunt, Primary First',
+                    'firstavailable' => 'First Available',
+                    'firstnotonphone' => 'First Not on Phone',
+                    'random' => 'Random',
+                );
                 $key = strtolower((string) $value);
                 return isset($strategies[$key]) ? $strategies[$key] : $value;
             }
@@ -1092,9 +1124,11 @@ class ChangePresenter
     {
         unset($details['id'], $details['ivr_id']);
         foreach ($details as $field => $value) {
-            if ($table === 'ivr_details' && in_array($field, array(
+            if (
+                $table === 'ivr_details' && in_array($field, array(
                 'invalid_destination', 'timeout_destination',
-            ), true)) {
+                ), true)
+            ) {
                 if (is_array($value) && (array_key_exists('before', $value) || array_key_exists('after', $value))) {
                     $details[$field] = array(
                         'before' => isset($value['before']) ? $this->ivrDestination($value['before']) : '',
@@ -1114,10 +1148,12 @@ class ChangePresenter
                 }
             } elseif ($table === 'ivr_entries' && $field === 'ivr_ret') {
                 $details[$field] = $this->ivrBoolean($value);
-            } elseif ($table === 'ivr_details' && in_array($field, array(
+            } elseif (
+                $table === 'ivr_details' && in_array($field, array(
                 'directdial', 'accept_pound_key', 'invalid_append_announce', 'timeout_append_announce',
                 'invalid_ivr_ret', 'timeout_ivr_ret', 'retvm',
-            ), true)) {
+                ), true)
+            ) {
                 if (is_array($value) && (array_key_exists('before', $value) || array_key_exists('after', $value))) {
                     $details[$field] = array(
                         'before' => isset($value['before']) ? $this->ivrBoolean($value['before']) : '',
@@ -1259,8 +1295,10 @@ class ChangePresenter
             'calendar_group_id' => 'Calendar group',
             'generate_hint' => 'BLF hint enabled',
         );
-        if (in_array($table, array('timeconditions', 'timegroups_groups', 'timegroups_details'), true)
-            && isset($timeLabels[$field])) {
+        if (
+            in_array($table, array('timeconditions', 'timegroups_groups', 'timegroups_details'), true)
+            && isset($timeLabels[$field])
+        ) {
             return $timeLabels[$field];
         }
 
@@ -1271,8 +1309,10 @@ class ChangePresenter
             'strict_dial_timeout' => 'Strict dial timeout', 'timeout_time' => 'Digit timeout',
             'timeout_enabled' => 'Timeout enabled',
             'invalid_loops' => 'Invalid retries', 'timeout_loops' => 'Timeout retries',
-            'invalid_retry_recording' => 'Invalid retry recording', 'invalid_recording' => 'Invalid destination recording',
-            'timeout_retry_recording' => 'Timeout retry recording', 'timeout_recording' => 'Timeout destination recording',
+            'invalid_retry_recording' => 'Invalid retry recording',
+            'invalid_recording' => 'Invalid destination recording',
+            'timeout_retry_recording' => 'Timeout retry recording',
+            'timeout_recording' => 'Timeout destination recording',
             'invalid_append_announce' => 'Append announcement on invalid',
             'timeout_append_announce' => 'Append announcement on timeout',
             'invalid_ivr_ret' => 'Return to parent IVR on invalid',
@@ -1562,7 +1602,11 @@ class ChangePresenter
             $database['sip'][$kind] = $remaining;
         }
 
-        if (empty($database['sip']['added']) && empty($database['sip']['removed']) && empty($database['sip']['updated'])) {
+        if (
+            empty($database['sip']['added'])
+            && empty($database['sip']['removed'])
+            && empty($database['sip']['updated'])
+        ) {
             unset($database['sip']);
         }
 
@@ -1772,8 +1816,10 @@ class ChangePresenter
                     return !preg_match('#^/CONFERENCE/[^/]+(?:/.*)?$#', $key);
                 }));
             }
-            if (isset($astdb['added']) && !$astdb['added'] && isset($astdb['removed']) && !$astdb['removed']
-                && isset($astdb['updated']) && !$astdb['updated']) {
+            if (
+                isset($astdb['added']) && !$astdb['added'] && isset($astdb['removed']) && !$astdb['removed']
+                && isset($astdb['updated']) && !$astdb['updated']
+            ) {
                 $astdb = array();
             }
         }
@@ -1981,8 +2027,10 @@ class ChangePresenter
         $changes = array();
         $hasCollectionChange = false;
         foreach (array('added', 'removed', 'updated') as $kind) {
-            foreach (isset($tableChanges[$kind]) && is_array($tableChanges[$kind])
-                ? $tableChanges[$kind] : array() as $item) {
+            foreach (
+                isset($tableChanges[$kind]) && is_array($tableChanges[$kind])
+                ? $tableChanges[$kind] : array() as $item
+            ) {
                 $details = $kind === 'updated' && isset($item['fields']) && is_array($item['fields'])
                     ? $item['fields']
                     : $item;
@@ -2207,8 +2255,11 @@ class ChangePresenter
                 $changes[] = array(
                     'kind' => $kind,
                     'symbol' => $kind === 'added' ? '+' : ($kind === 'removed' ? '−' : '~'),
-                    'title' => $description !== '' ? 'Custom Destination — ' . $description : 'Custom Destination configuration',
-                    'summary' => 'Custom Destination settings; the dialplan target and identifiers are protected. No call was placed.',
+                    'title' => $description !== ''
+                        ? 'Custom Destination — ' . $description
+                        : 'Custom Destination configuration',
+                    'summary' => 'Custom Destination settings; the dialplan target and identifiers are protected. '
+                        . 'No call was placed.',
                     'details' => $detailsForPage,
                     'fieldRows' => $fieldRows,
                 );
@@ -2288,7 +2339,8 @@ class ChangePresenter
                     'kind' => $kind,
                     'symbol' => $kind === 'added' ? '+' : ($kind === 'removed' ? '−' : '~'),
                     'title' => $name !== '' ? 'Local Calendar — ' . $name : 'Local Calendar metadata',
-                    'summary' => 'Local calendar metadata changed; event contents, credentials, and URLs are not observed.',
+                    'summary' => 'Local calendar metadata changed; event contents, credentials, and URLs are '
+                        . 'not observed.',
                     'details' => $detailsForPage,
                     'fieldRows' => $rows,
                 );
@@ -2358,13 +2410,20 @@ class ChangePresenter
         $groups = array('added' => array(), 'removed' => array(), 'updated' => array());
         $remainingFeatureRows = array('added' => array(), 'removed' => array(), 'updated' => array());
         foreach (array('added', 'removed', 'updated') as $kind) {
-            foreach (isset($applicationRows[$kind]) && is_array($applicationRows[$kind])
-                ? $applicationRows[$kind] : array() as $item) {
+            foreach (
+                isset($applicationRows[$kind]) && is_array($applicationRows[$kind])
+                ? $applicationRows[$kind] : array() as $item
+            ) {
                 $identity = $kind === 'updated' && isset($item['identity']) && is_array($item['identity'])
                     ? $item['identity']
                     : $item;
-                $id = isset($identity['miscapps_id']) ? (string) $identity['miscapps_id']
-                    : (isset($identity['id']) ? (string) $identity['id'] : (isset($item['key']) ? (string) $item['key'] : ''));
+                if (isset($identity['miscapps_id'])) {
+                    $id = (string) $identity['miscapps_id'];
+                } elseif (isset($identity['id'])) {
+                    $id = (string) $identity['id'];
+                } else {
+                    $id = isset($item['key']) ? (string) $item['key'] : '';
+                }
                 if ($id === '' || !ctype_digit($id)) {
                     continue;
                 }
@@ -2379,15 +2438,19 @@ class ChangePresenter
         }
 
         foreach (array('added', 'removed', 'updated') as $kind) {
-            foreach (isset($featureRows[$kind]) && is_array($featureRows[$kind])
-                ? $featureRows[$kind] : array() as $item) {
+            foreach (
+                isset($featureRows[$kind]) && is_array($featureRows[$kind])
+                ? $featureRows[$kind] : array() as $item
+            ) {
                 $identity = $kind === 'updated' && isset($item['identity']) && is_array($item['identity'])
                     ? $item['identity']
                     : $item;
                 $featureName = isset($identity['featurename']) ? (string) $identity['featurename']
                     : (isset($item['featurename']) ? (string) $item['featurename'] : '');
-                if (!isset($identity['modulename']) || $identity['modulename'] !== 'miscapps'
-                    || !preg_match('/^miscapp_([0-9]+)$/', $featureName, $matches)) {
+                if (
+                    !isset($identity['modulename']) || $identity['modulename'] !== 'miscapps'
+                    || !preg_match('/^miscapp_([0-9]+)$/', $featureName, $matches)
+                ) {
                     $remainingFeatureRows[$kind][] = $item;
                     continue;
                 }
@@ -2527,7 +2590,10 @@ class ChangePresenter
             ? $database['findmefollow']
             : array();
         foreach (array('added', 'removed', 'updated') as $kind) {
-            foreach (isset($databaseRows[$kind]) && is_array($databaseRows[$kind]) ? $databaseRows[$kind] : array() as $item) {
+            $items = isset($databaseRows[$kind]) && is_array($databaseRows[$kind])
+                ? $databaseRows[$kind]
+                : array();
+            foreach ($items as $item) {
                 $identity = $kind === 'updated' && isset($item['identity']) && is_array($item['identity'])
                     ? $item['identity']
                     : $item;
@@ -2557,10 +2623,12 @@ class ChangePresenter
                         );
                     $before = $this->followMeValue($field, isset($raw['before']) ? $raw['before'] : '', $extension);
                     $after = $this->followMeValue($field, isset($raw['after']) ? $raw['after'] : '', $extension);
-                    if ($before === '' && $after === '' && in_array($field, array(
+                    if (
+                        $before === '' && $after === '' && in_array($field, array(
                         'annmsg_id', 'remotealert_id', 'toolate_id', 'fixedcid', 'calendar_id',
                         'calendar_group_id', 'dring', 'grppre',
-                    ), true)) {
+                        ), true)
+                    ) {
                         continue;
                     }
                     $this->putFollowMeField($groups[$kind][$extension], (string) $field, $before, $after);
@@ -2606,10 +2674,12 @@ class ChangePresenter
                     );
                 $before = $this->followMeValue($field, isset($raw['before']) ? $raw['before'] : '', $extension);
                 $after = $this->followMeValue($field, isset($raw['after']) ? $raw['after'] : '', $extension);
-                if ($before === '' && $after === '' && in_array($field, array(
+                if (
+                    $before === '' && $after === '' && in_array($field, array(
                     'annmsg_id', 'remotealert_id', 'toolate_id', 'fixedcid', 'calendar_id',
                     'calendar_group_id', 'dring', 'grppre',
-                ), true)) {
+                    ), true)
+                ) {
                     continue;
                 }
                 $this->putFollowMeField($groups[$kind][$extension], $field, $before, $after);
@@ -2682,8 +2752,10 @@ class ChangePresenter
         if ($field === 'other') {
             return $value === '' ? '' : 'protected value changed';
         }
-        if (in_array($field, array('annmsg_id', 'remotealert_id', 'toolate_id', 'fixedcid',
-            'calendar_id', 'calendar_group_id', 'dring', 'grppre'), true)) {
+        if (
+            in_array($field, array('annmsg_id', 'remotealert_id', 'toolate_id', 'fixedcid',
+            'calendar_id', 'calendar_group_id', 'dring', 'grppre'), true)
+        ) {
             return $value === '' ? '' : 'protected value changed';
         }
         if ($field === 'enabled') {

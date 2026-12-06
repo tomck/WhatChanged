@@ -4,7 +4,7 @@
 # Every other reload failure is reported immediately and fails the smoke gate.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE=${COMPOSE_FILE:-$ROOT_DIR/docker/docker-compose.yml}
 COMPOSE_PROFILE=${COMPOSE_PROFILE:-}
 PBX_SERVICE=${PBX_SERVICE:-pbx}

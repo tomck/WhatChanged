@@ -77,7 +77,6 @@ def safe_media(parser):
 
 
 def post(opener, action, name=None, users='2'):
-    import urllib.parse
     editing = action == 'edit'
     url, _body, parser = open_form(opener, editing=editing)
     required = ('account', 'name', 'userpin', 'adminpin', 'options', 'joinmsg_id', 'music', 'users', 'language', 'timeout')
@@ -166,54 +165,70 @@ def verify_removed_page(opener):
     print('WhatChanged rendered the conference removal before Apply Config; PIN fields remain protected.')
 
 
+def create():
+    assert_absent()
+    post(FORM.login(), 'add', NAME, '2')
+    if len(rows()) != 1 or rows()[0][1:] != [NAME, '2']:
+        raise RuntimeError('Authenticated conference add handler did not create the expected owned record.')
+    print('Created the owned synthetic conference through the authenticated form.')
+
+
+def update():
+    owned()
+    post(FORM.login(), 'edit', UPDATED, '3')
+    if len(rows()) != 1 or rows()[0][1:] != [UPDATED, '3']:
+        raise RuntimeError('Authenticated conference edit handler did not update the owned metadata/policy.')
+    print('Updated the owned synthetic conference name and participant limit.')
+
+
+def verify_remove():
+    if rows():
+        raise RuntimeError('Conference removal has not completed before presentation verification.')
+    verify_removed_page(FORM.login())
+
+
+def remove():
+    import urllib.parse
+    owned()
+    opener = FORM.login()
+    url = BASE + '/admin/config.php?' + urllib.parse.urlencode({'display': 'conferences'})
+    FORM.submit(opener, url, {'display': 'conferences', 'action': 'delete', 'extdisplay': ROOM})
+    if rows():
+        raise RuntimeError('Authenticated Conferences delete handler left the owned record behind.')
+    print('Removed the owned synthetic conference through the authenticated form handler.')
+
+
+def state():
+    found = rows()
+    is_owned = len(found) == 1 and found[0][1] in (NAME, UPDATED)
+    print('owned_conference=' + str(is_owned).lower())
+
+
+def action_handlers():
+    return {
+        'ensure-absent': assert_absent,
+        'inventory': lambda: inventory(FORM.login()),
+        'inventory-edit': lambda: inventory(FORM.login(), editing=True),
+        'create': create,
+        'update': update,
+        'verify-create': lambda: verify_page(FORM.login(), NAME, '2'),
+        'verify-update': lambda: verify_page(FORM.login(), UPDATED, '3'),
+        'verify-remove': verify_remove,
+        'remove': remove,
+        'state': state,
+        'verify-absent': assert_absent,
+    }
+
+
 def main():
     require_lab()
     if len(sys.argv) != 2:
         raise RuntimeError('Expected one action.')
     action = sys.argv[1]
-    if action == 'ensure-absent':
-        assert_absent()
-    elif action == 'inventory':
-        inventory(FORM.login())
-    elif action == 'inventory-edit':
-        inventory(FORM.login(), editing=True)
-    elif action == 'create':
-        assert_absent()
-        post(FORM.login(), 'add', NAME, '2')
-        if len(rows()) != 1 or rows()[0][1:] != [NAME, '2']:
-            raise RuntimeError('Authenticated conference add handler did not create the expected owned record.')
-        print('Created the owned synthetic conference through the authenticated form.')
-    elif action == 'update':
-        owned()
-        post(FORM.login(), 'edit', UPDATED, '3')
-        if len(rows()) != 1 or rows()[0][1:] != [UPDATED, '3']:
-            raise RuntimeError('Authenticated conference edit handler did not update the owned metadata/policy.')
-        print('Updated the owned synthetic conference name and participant limit.')
-    elif action == 'verify-create':
-        verify_page(FORM.login(), NAME, '2')
-    elif action == 'verify-update':
-        verify_page(FORM.login(), UPDATED, '3')
-    elif action == 'verify-remove':
-        if rows():
-            raise RuntimeError('Conference removal has not completed before presentation verification.')
-        verify_removed_page(FORM.login())
-    elif action == 'remove':
-        import urllib.parse
-        owned()
-        opener = FORM.login()
-        url = BASE + '/admin/config.php?' + urllib.parse.urlencode({'display': 'conferences'})
-        FORM.submit(opener, url, {'display': 'conferences', 'action': 'delete', 'extdisplay': ROOM})
-        if rows():
-            raise RuntimeError('Authenticated Conferences delete handler left the owned record behind.')
-        print('Removed the owned synthetic conference through the authenticated form handler.')
-    elif action == 'state':
-        found = rows()
-        is_owned = len(found) == 1 and found[0][1] in (NAME, UPDATED)
-        print('owned_conference=' + str(is_owned).lower())
-    elif action == 'verify-absent':
-        assert_absent()
-    else:
+    handler = action_handlers().get(action)
+    if handler is None:
         raise RuntimeError('Unknown conference fixture action.')
+    handler()
 
 
 if __name__ == '__main__':

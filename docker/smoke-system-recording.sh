@@ -2,7 +2,7 @@
 # Exercise the authenticated System Recordings form in the disposable lab only.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 BASE_URL=${FREEPBX_LAB_URL:-http://127.0.0.1:8080}
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"

@@ -9,7 +9,6 @@ import urllib.request
 from html.parser import HTMLParser
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = Path(os.environ.get('FREEPBX_LAB_ENV_FILE', ROOT / '.env.lab'))
 BASE_URL = os.environ.get('FREEPBX_LAB_URL', 'http://127.0.0.1:8080').rstrip('/')
@@ -346,7 +345,6 @@ def replacement_controls(controls, required):
 
 def inspect(opener, user_id):
     _, _, parser = user_form(opener, user_id)
-    labels = ' '.join(parser.labels.values()).lower()
     fields = set(name for name, _ in parser.controls) | set(parser.select_options)
     print('owned_user_form=available')
     print('profile_fields=' + ','.join(sorted(fields.intersection({'email', 'timezone', 'fname', 'lname', 'displayname'}))))

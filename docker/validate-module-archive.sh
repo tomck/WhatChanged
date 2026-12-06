@@ -3,7 +3,7 @@
 # disposable lab. This intentionally alters only the lab's module volume.
 set -eu
 
-ROOT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 ARCHIVE=${1:?usage: validate-module-archive.sh path/to/pendingchanges-version.tgz}
 COMPOSE_FILE="$ROOT_DIR/docker/docker-compose.yml"
 export PATH="$PATH:/Applications/Docker.app/Contents/Resources/bin"

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Authenticated, ownership-guarded Time Group/Condition lab fixture."""
-import importlib.util
 import html
+import importlib.util
 import json
 import os
 import re
@@ -218,7 +218,7 @@ def add_condition(opener):
     url, parser = condition_form(opener)
     fields = condition_post_fields(parser)
     FORM.submit(opener, url, fields)
-    condition_id = assert_owned_condition()
+    assert_owned_condition()
     expected = (fields['Extensions0'], fields['Extensions1'])
     row = condition_rows()[0]
     if str(row[2]) != str(assert_owned_group()) or row[3] != expected[0] or row[4] != expected[1]:
